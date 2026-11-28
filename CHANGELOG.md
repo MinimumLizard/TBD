@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-28 — Ready to host (option B); going public without waiting (decision 0028)
+
+- The owner decided the site may be public as soon as it is hosted. The CSE's letter and the lawyer's review are good
+  practice, no longer blockers. Hard rules 4 and 5 still apply.
+- `docs/hosting.md` is now the step-by-step for option B: the owner creates the accounts and pastes the keys; Claude
+  creates the alarms, runs and checks the history load, and tests the site.
+- `CLAUDE.md` compressed to the current state; the history stays in the decisions and this changelog.
+
 ## 2026-11-26 (later) — Cheat codes you can search, a lighter site, the lab's numbers, ready to host
 
 - **Cheat codes page.** Each code is a drop-down with a search and a short live preview: the latest directors'

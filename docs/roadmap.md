@@ -21,7 +21,7 @@
   (`git log origin/main` of a fresh clone).
 - **The name:** ZinvestIQ (decision 0017).
 
-### 0. Ask the CSE for permission to use its data (new, 2026-10-18: a launch blocker)
+### 0. Ask the CSE for permission to use its data (good practice; not a blocker since decision 0028)
 The CSE's terms, at https://www.cse.lk/disclaimer, forbid commercial use of cse.lk data without the CEO's written
 permission (`docs/research/data-sources-2026-10-18.md`). Development and our private preview can continue, but the
 site cannot launch with CSE data until permission or a market-data licence is on file. A draft letter is in
@@ -90,7 +90,7 @@ Please confirm the reading with the CBSL (the draft letter to the CBSL can carry
 page should also show the "as printed" view. Also: the advance income tax is modelled from 2023 only; if you know
 an official source for the earlier withholding rates on deposit interest (2002 to 2019), they can be added.
 
-### 4. Legal review before anything is public
+### 4. Legal review (good practice; not a blocker since decision 0028)
 A Sri Lankan lawyer to read `compliance/disclaimers.yaml`, the method pages and the site's wording against the SEC's
 rules on investment advice; and the CSE's data terms (the licence enquiry is still outstanding: `config/sources.yaml`).
 Add the questions in `docs/plan-retail-features.md` §7: model portfolios and rebalancing, the FD comparison,
@@ -101,7 +101,7 @@ user discussion, the name, and personal data. The answer decides how much of the
 - **New (2026-11-20):** the starting screen's questions 3 and 4 (amount, time horizon; decision 0026): whether facts
   chosen by a visitor's amount and horizon count as personalised information, and the wording that keeps them facts.
 
-### 5. Switch-on (when approved): `docs/phase3-4-verification.md` §6
+### 5. Switch-on: hosting option B, step by step in `docs/hosting.md` (owner, 2026-11-28)
 Accounts (Supabase Pro, Cloudflare R2, Backblaze B2, Healthchecks.io), secrets, "Migrate history", then the
 `COLLECTION_ENABLED` variable, then the website on Vercel Pro. About two hours of your time plus the migration run.
 

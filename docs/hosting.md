@@ -1,92 +1,163 @@
-# Hosting ZinvestIQ: what is needed, in order
+# Hosting ZinvestIQ: step by step (option B)
 
-Written 2026-11-26 for the owner. The full technical checklist is `docs/phase3-4-verification.md` §6. This page is the
-plain-language order of work, with what each step costs and what it does and does not open up.
+The owner creates the accounts and pastes the keys. Claude, in a session, does everything it can from there:
 
-## The short version
+- creates the alarm checks;
+- starts and watches the history load;
+- checks every report;
+- tests the live site;
+- fixes anything that fails.
 
-| Stage | What it gives you | Who can see it | Blocked by |
-|---|---|---|---|
-| 1. Data running | Collection and models every day, and history building up (the lab's live record starts) | Nobody: no website yet | Your accounts (about an hour) |
-| 2. Private site | The real site on the internet, behind one password | You, Janu and anyone you give the password to | Nothing beyond stage 1 |
-| 3. Public site, Free tier | Anyone can open it; everyone sees Free | The public | The CSE's written permission (roadmap item 0) and the lawyer's review (roadmap item 4) |
-| 4. Paid tiers | Pro and Plus for people who pay | Subscribers | Accounts and payments (Phase 4b; decision 0016), and prices |
+Passwords and keys never go into the chat. They go straight into GitHub's, Vercel's or Supabase's own pages, or into
+the session's secure credential form.
 
-Until stage 4, every visitor of the real site sees **Free**: tiers come from a subscription, and there are no
-accounts yet. To show Pro and Plus to people before then, use the preview link, which shows every tier.
+**Time:** about 60–90 minutes of the owner's time, and about 4 hours of waiting while history loads.
 
-## Stage 1: start the data (your accounts; no website yet)
+**Cost:** about US$45–60 a month (Supabase Pro US$25, Vercel Pro US$20, the rest free or a few dollars).
 
-Follow `docs/phase3-4-verification.md` §6, parts A to C:
+**Public:** the site is public as soon as it is up (owner, decision 0028). `SITE_PASSWORD` is there only if a private
+period is wanted.
 
-1. **Supabase Pro** (US$25 a month), Mumbai region. This is the database.
-2. **Cloudflare R2** (free at this size) for the permanent archive of every file collected.
-3. **Backblaze B2** (free at this size) for a second copy of it.
-4. **Healthchecks.io** (free) for alarms. Create the nine checks the checklist lists.
-5. **GitHub secrets.** Paste the keys into the repository's settings. Never paste them into a chat.
-6. **"Migrate history".** Run it once. It takes about four hours, and it checks every row against your old tools.
-7. **Switch on collection.** Set the variable `COLLECTION_ENABLED` to `true`. From the next scheduled time it
-   collects three times each weekday, runs the models after each collection, runs a gap check, and backs up every
-   night.
+Keep a note (in a password manager) of every password and key you create. You will paste most of them twice.
 
-## Stage 2: the private site (about 30 minutes, after stage 1)
+---
 
-1. **The website's database login.** Set its password once, in Supabase's SQL editor (checklist step 9).
-2. **Vercel Pro** (US$20 a month). Import the repository:
-   - root folder `web`;
-   - region **bom1 (Mumbai)**, next to the database.
-3. **Settings on Vercel** (Production):
-   - `DATABASE_URL`: Supabase's transaction pooler string, with the website's login;
-   - `DATABASE_CA_CERT`: the certificate downloaded from Supabase;
-   - `APP_ENV=production`;
-   - `FEEDBACK_KEY_SECRET`: any long random text;
-   - **`SITE_PASSWORD`**: the password for the private site. Every page then asks for it, and search engines are
-     told not to list it. Built for this, and free; Vercel's own password feature costs US$20 a month more.
-4. **Open the site and check it:**
-   - the markets page shows the latest session;
-   - the password prompt appears in a private window.
-5. **A domain (optional).**
-   - Buy one: a `.lk` name costs more than a `.com`.
-   - Point it at Vercel, which shows the two DNS records to add and handles HTTPS by itself.
+## Part 1: accounts and keys (owner, about 45 minutes)
 
-## Stage 3: open it to the public
+### 1. Supabase: the database
 
-1. **Before:**
-   - the CSE's written permission for commercial use of its data (`config/sources.yaml`, `cse_api`);
-   - the lawyer's view on everything listed in roadmap item 4:
-     - the disclaimers and the wording;
-     - directors' and shareholders' names;
-     - the portfolio lab (decision 0027);
-     - the two starting questions on amount and timeframe;
-     - the sign-up form and data protection;
-     - the name "Cheat codes".
-2. **Then:** remove `SITE_PASSWORD` on Vercel and redeploy.
-3. **Make the repository private** (decision 0012).
-   - GitHub then stops pausing scheduled jobs after 60 quiet days.
-   - The CI checks stay as they are.
+1. Sign up at supabase.com.
+2. Create an **organisation** on the **Pro** plan (add a card).
+3. Create a **project**:
+   - name `zinvestiq-prod`;
+   - region **South Asia (Mumbai)**;
+   - set a **database password** and save it.
+4. In **Project Settings → Database**:
+   - switch on **Enforce SSL**;
+   - click **Download certificate** and keep the file.
+5. Click **Connect** at the top and copy two connection strings, replacing `[YOUR-PASSWORD]` with your database
+   password:
+   - **Session pooler** (port 5432). This is `DATABASE_URL` for GitHub.
+   - **Transaction pooler** (port 6543). You will use it for the website in Part 3.
 
-## Stage 4: paid tiers (to be built)
+### 2. Cloudflare R2: the permanent archive
 
-- **Accounts** (Supabase Auth, log-in by e-mail link) and **payments** (PayHere; decision 0016).
-- When they are built, the server reads each visitor's tier from their subscription. The tier check
-  (`web/lib/entitlements.ts`) and the 57 leak tests already enforce Free, Pro and Plus.
-- **Prices:** to decide (the owner, 2026-11-26: later).
+1. Sign up at cloudflare.com.
+2. Open **R2 Object Storage** and add a card when asked. The free allowance covers this.
+3. **Create bucket** `zinvestiq-raw`.
+4. In the bucket's **Settings**:
+   - **Bucket lock rules → Add rule:** prefix `raw/`, retention **indefinite**.
+   - **Object lifecycle rules → Add rule:** prefix `exports/`, delete objects after **90 days**.
+5. **R2 → Manage API tokens → Create API token:**
+   - permission **Object Read & Write**;
+   - **apply to specific bucket only:** `zinvestiq-raw`.
+6. Copy:
+   - the **Access Key ID**;
+   - the **Secret Access Key**;
+   - the S3 endpoint `https://<account id>.r2.cloudflarestorage.com`.
+
+### 3. Backblaze B2: the second copy
+
+1. Sign up at backblaze.com (B2 Cloud Storage).
+2. **Buckets → Create a Bucket:** `zinvestiq-raw-copy`, **Private**.
+3. Copy its **Endpoint**, for example `s3.us-west-004.backblazeb2.com`.
+4. **Application Keys → Add a New Application Key:**
+   - access to `zinvestiq-raw-copy` only;
+   - **Read and Write**.
+5. Copy the **keyID** and **applicationKey**. The second is shown only once.
+
+### 4. Healthchecks.io: the alarms
+
+1. Sign up at healthchecks.io. Create a **project**, `ZinvestIQ`.
+2. In the project's **Settings**:
+   - note the **Ping key**. The base address is `https://hc-ping.com/<ping key>`.
+   - under **API Access**, create an **API key (read-write)**. Claude asks for it with the secure form and creates
+     the nine checks itself.
+
+### 5. GitHub: the secrets (about 10 minutes)
+
+In github.com/MinimumLizard/TBD, open **Settings → Secrets and variables → Actions → New repository secret**, and add
+each of these:
+
+| Secret | Value |
+|---|---|
+| `DATABASE_URL` | Supabase **session pooler** string (step 1.5) |
+| `S3_ENDPOINT_URL` | `https://<account id>.r2.cloudflarestorage.com` |
+| `S3_BUCKET` | `zinvestiq-raw` |
+| `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | R2 token (step 2.6) |
+| `SECONDARY_S3_ENDPOINT_URL` | `https://` + the B2 endpoint (step 3.3) |
+| `SECONDARY_S3_BUCKET` | `zinvestiq-raw-copy` |
+| `SECONDARY_S3_ACCESS_KEY_ID` / `SECONDARY_S3_SECRET_ACCESS_KEY` | B2 keyID / applicationKey |
+| `HEALTHCHECKS_BASE_URL` | `https://hc-ping.com/<ping key>` |
+| `OWNERSHIP_PRIVATE_YAML` (optional) | the text of your private ownership confirmations file |
+| `LAB_PRIVATE_YAML` (optional) | two lines: `excluded: [...]` and `portfolio_size_lkr: ...` (from the old terminal's config) |
+
+**Do not** add the variable `COLLECTION_ENABLED` yet.
+
+---
+
+## Part 2: load the history (Claude; about 4 hours, unattended)
+
+6. Tell Claude: "secrets are in". Claude then does the following:
+   - asks for the Healthchecks API key through the secure form, and creates the nine checks:
+     - `pdmo-collect`;
+     - `cse-api-collect`, `cse-api-announcements`, `cse-api-history`, `cse-api-corporate-actions` and
+       `cse-api-reports`;
+     - `cbsl-collect` and `dcs-cpi-collect`;
+     - `models-all`;
+   - starts **Actions → "Migrate history (manual)"** and watches it;
+   - checks that all three reconciliation reports say `"ok": true` and that every model computed.
+
+   If a step fails, Claude reads the log and fixes it. Anything that needs a key goes back to you.
+
+## Part 3: the website (owner about 15 minutes, while Part 2 runs or after it)
+
+7. **Vercel:**
+   - sign up at vercel.com with GitHub, and create a team on the **Pro** plan;
+   - **Add New → Project → Import** `MinimumLizard/TBD`;
+   - **Root Directory:** `web`;
+   - then, under the project's **Settings → Functions**, set the region to **Mumbai (bom1)**.
+8. **After Part 2 has finished**, the website's database login exists. In Supabase's **SQL Editor**, run once, with a
+   new long password of your own:
+
+   ```sql
+   alter role web_reader with login password 'choose-a-long-password';
+   ```
+
+9. **Vercel → Settings → Environment Variables (Production):**
+
+   | Name | Value |
+   |---|---|
+   | `DATABASE_URL` | the **transaction pooler** string (step 1.5), with the user changed to `web_reader.<project ref>` and the password from step 8 |
+   | `DATABASE_CA_CERT` | the whole text of the certificate file from step 1.4 |
+   | `APP_ENV` | `production` |
+   | `FEEDBACK_KEY_SECRET` | any long random text |
+
+   Never set `ALLOW_TEST_TIERS` or `SITE_PASSWORD`, unless you want a private period.
+
+10. **Deployments → Redeploy.** Send Claude the address (`…vercel.app`). Claude checks the pages, the tiers, the
+    speed on a phone and the security headers.
+
+## Part 4: switch on (owner, 1 minute)
+
+11. **GitHub → Settings → Secrets and variables → Actions → Variables → New:** `COLLECTION_ENABLED` = `true`. From
+    the next scheduled time:
+    - collection runs three times each weekday;
+    - the models run after each collection and every night;
+    - the gap check and backups run every night;
+    - the lab's live record starts.
+12. **The next morning:** Healthchecks shows nine green checks. Claude can confirm the night's runs.
+
+## Optional, any time
+
+- **A domain:** buy one (a `.com`, or a `.lk` through the LK Domain Registry), then add it in **Vercel → Settings →
+  Domains** and set the two DNS records Vercel shows. HTTPS is automatic.
+- **Make the repository private** in GitHub → Settings. GitHub then no longer pauses scheduled jobs after 60 quiet
+  days.
+- **Later:**
+  - accounts and payments, so Pro and Plus can be sold (decision 0016);
+  - prices.
 
 ## Running costs
 
-The estimate in `docs/architecture.md` §13 is about **US$56–68 a month** at up to 500 users. It covers:
-
-- Supabase Pro, plus an optional staging database;
-- Vercel Pro;
-- storage, alarms and a domain: a few dollars.
-
-Legal advice and any CSE data licence are not included.
-
-## Once it is running
-
-- **Healthchecks e-mails you** if a job stops.
-- **Every night:**
-  - a backup is written to R2 and copied to B2;
-  - the gap check reports any missing day.
-- **Any change pushed to the repository goes live** on Vercel once its tests pass. The repository's main branch is
-  the one Vercel and the scheduled jobs use.
+About US$45–60 a month at launch. `docs/architecture.md` §13 has the breakdown and the costs at 5,000 users.
