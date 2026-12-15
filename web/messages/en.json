@@ -16,7 +16,8 @@
     "feedback": "Feedback",
     "weekly": "Weekly e-mail",
     "privacy": "Privacy",
-    "markets": "Today's markets"
+    "markets": "Today's markets",
+    "terms": "Terms of use"
   },
   "tiers": {
     "free": "Free",
@@ -766,7 +767,7 @@
     "sources": "Data sources",
     "sourcesBody": "Share prices, indices and market statistics: Colombo Stock Exchange. Government bond quotes, trades, volumes and auctions: Public Debt Management Office, Ministry of Finance. Interest rates and treasury bill yields: Central Bank of Sri Lanka. Consumer prices: Department of Census and Statistics, Sri Lanka. Data is used only where the source's terms allow it.",
     "tiers": "Access",
-    "tiersBody": "Most of the site is free. Some analysis will be part of paid tiers (Plus, Pro, Professional) once accounts open. The tier rules are applied on our server: information outside your tier is never sent to your browser.",
+    "tiersBody": "Most of the site is free. Some analysis is part of the paid tiers, Pro and Plus, which go on sale once accounts open. The tier rules are applied on our server: information outside your tier is never sent to your browser.",
     "corrections": "Corrections",
     "correctionsBody": "Sources are stored exactly as published, and every calculation is versioned. When a source corrects a figure, the correction is applied and the earlier value is kept on record.",
     "eyebrow": "About ZinvestIQ",
@@ -2309,6 +2310,70 @@
         ]
       }
     ]
+  },
+  "terms": {
+    "title": "Terms of use",
+    "eyebrow": "ZinvestIQ",
+    "lead": "The rules for using the site, in plain words.",
+    "inForce": "In force from 30 December 2026.",
+    "sections": [
+      {
+        "h": "What the site is",
+        "p": [
+          "ZinvestIQ shows public data on Sri Lanka's share market, government bonds and bills, and savings, with the results of stated methods and guides that explain them. It offers information, tools and education only.",
+          "It is not investment advice. It never says what to do with your money, and it does not know your circumstances. ZinvestIQ is not a stockbroker or an investment adviser, and is not licensed as one."
+        ]
+      },
+      {
+        "h": "Your decisions are your own",
+        "p": [
+          "Any decision about your money is yours. Check the original source first and, if you want advice for your own situation, speak to an adviser licensed by the Securities and Exchange Commission of Sri Lanka."
+        ]
+      },
+      {
+        "h": "Figures can be wrong or late",
+        "p": [
+          "Figures come from the Colombo Stock Exchange, the Public Debt Management Office, the Central Bank of Sri Lanka and the Department of Census and Statistics, and from our own calculations on them. Any of these can be late or wrong. When we find a mistake we correct it and keep the earlier value on record.",
+          "A method's result describes past data under that method's assumptions. It is not a forecast. Each method's assumptions and limits are on its method page."
+        ]
+      },
+      {
+        "h": "Plans",
+        "p": [
+          "Most of the site is free. Some pages are part of the paid tiers, Pro and Plus, which are not on sale yet. Prices, payment, renewal and cancellation terms will be set out here before they are."
+        ]
+      },
+      {
+        "h": "Using the site fairly",
+        "p": [
+          "You may read, print and share pages for your own use. Please do not copy the site's data in bulk, republish or resell it, or download it automatically: much of it belongs to the bodies that publish it, under their own terms.",
+          "Do not try to reach data outside your tier, get around the site's protections, or disrupt the site."
+        ]
+      },
+      {
+        "h": "Our responsibility",
+        "p": [
+          "We work to keep the site accurate and available, but cannot promise either. As far as the law allows, ZinvestIQ is not responsible for any loss that comes from using or relying on the site, from mistakes or delays in its figures, or from the site being unavailable.",
+          "Links to other sites, such as the exchange's or the Central Bank's, are there for convenience. We are not responsible for what those sites contain."
+        ]
+      },
+      {
+        "h": "Changes",
+        "p": [
+          "We may change these terms. The date at the top shows when this version came into force, and using the site after that date means accepting it."
+        ]
+      },
+      {
+        "h": "Law",
+        "p": [
+          "These terms are governed by the laws of Sri Lanka, and the courts of Sri Lanka decide any dispute about them."
+        ]
+      }
+    ],
+    "noticesH": "Notices",
+    "noticesP": "These notices, and the two at the foot of every page, are part of these terms.",
+    "privacyLink": "What we keep about you",
+    "contactLink": "Questions: the feedback page"
   },
   "money": {
     "title": "For your amount and timeframe",

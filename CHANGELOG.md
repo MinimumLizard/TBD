@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-15 — Terms of use, the December gaps, hosting checks
+
+- **Terms of use** at `/terms`, linked beside Privacy in the footer. Plain words, information-only, passes the copy
+  lint with no new exceptions. The notices are shown from `compliance/disclaimers.yaml`, not restated. Points for a
+  lawyer: `docs/terms-of-use-review.md` (none blocks going public, decision 0028).
+- **The old CSE terminal's December misses.** Its runs on 2, 11 and 15 December started during or just after trading
+  and stopped, so it has no sessions for 1, 2, 10 and 14 December. The history load replays the old data unchanged
+  (checked today: prices, indices, market and announcements all match, 0 conflicts) and restores those sessions'
+  prices and indices from the CSE's chart history. Only 1 December's market summary is gone; the gap check now lists
+  it as acknowledged (`config/datasets.yaml`). The new collector runs after the close and does not repeat the miss.
+- **Hosting fixes.** The Backblaze copy signs with the region in its endpoint (Backblaze's own instructions), not
+  Cloudflare's "auto". "Migrate history" may run up to 350 minutes, not 240. `docs/hosting.md`: every report is
+  checked, not three; switch collection on the day the history load finishes, or load again first.
+- About page: the paid tiers are Pro and Plus (it still named the old three).
+
 ## 2026-11-28 — Ready to host (option B); going public without waiting (decision 0028)
 
 - The owner decided the site may be public as soon as it is hosted. The CSE's letter and the lawyer's review are good

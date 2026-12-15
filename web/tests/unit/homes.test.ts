@@ -49,7 +49,7 @@ describe("tailored home pages", () => {
   it("every home is a page the leak tests visit", () => {
     expect(HOME_PAGES).toHaveLength(PERSONAS.reduce((n, p) => n + p.answers.length, 0));
     for (const url of HOME_PAGES) expect(ALL_PAGES).toContain(url);
-    for (const url of ["/", "/markets", "/privacy", "/signup/thanks"]) expect(ALL_PAGES).toContain(url);
+    for (const url of ["/", "/markets", "/privacy", "/terms", "/signup/thanks"]) expect(ALL_PAGES).toContain(url);
   });
 });
 

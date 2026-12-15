@@ -23,7 +23,7 @@ const LAB = arg("--lab");
 if (!OUT) throw new Error("usage: node scripts/export-static.mjs <out_dir> [--as-of <date text>] [--lab <file>]");
 mkdirSync(OUT, { recursive: true });
 
-const SEEDS = ["/", "/start", "/markets", "/privacy", "/signup/thanks", "/search", "/cse", "/cse/shares", "/cse/shares/compare", "/cse/dealings", "/bonds", "/bonds/zscores", "/bonds/execution", "/bonds/carry", "/learn",
+const SEEDS = ["/", "/start", "/markets", "/privacy", "/terms", "/signup/thanks", "/search", "/cse", "/cse/shares", "/cse/shares/compare", "/cse/dealings", "/bonds", "/bonds/zscores", "/bonds/execution", "/bonds/carry", "/learn",
                "/learn/glossary", "/learn/savings", "/plans", "/methods", "/about", "/feedback", "/email/cse", "/email/bonds"];
 const TIERS = ["free", "pro", "plus"]; // a ladder (decision 0027)
 const TIER_NAMES = { free: "Free", pro: "Pro", plus: "Plus" };

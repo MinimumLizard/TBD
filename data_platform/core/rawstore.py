@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
+from urllib.parse import urlparse
 
 
 class IntegrityError(RuntimeError):
@@ -186,6 +188,14 @@ class S3RawStore:
         return data
 
 
+def signing_region(endpoint_url: str | None) -> str:
+    """The region to sign S3 requests with. Cloudflare R2 takes "auto". Backblaze B2 ties each account to one region,
+    named in its endpoint (s3.us-west-004.backblazeb2.com), and its boto3 guide signs with that region."""
+    host = urlparse(endpoint_url or "").hostname or ""
+    m = re.fullmatch(r"s3\.([a-z0-9-]+)\.backblazeb2\.com", host)
+    return m.group(1) if m else "auto"
+
+
 def from_settings(settings, secondary: bool = False) -> RawStore:
     """The primary archive (RAW_STORE, Cloudflare R2), or with secondary=True the second copy (SECONDARY_STORE, B2)."""
     spec = settings.secondary_store if secondary else settings.raw_store
@@ -203,6 +213,7 @@ def from_settings(settings, secondary: bool = False) -> RawStore:
 
         client = boto3.client("s3", endpoint_url=settings.secondary_s3_endpoint_url,
                               aws_access_key_id=settings.secondary_s3_access_key_id,
-                              aws_secret_access_key=settings.secondary_s3_secret_access_key, region_name="auto")
+                              aws_secret_access_key=settings.secondary_s3_secret_access_key,
+                              region_name=signing_region(settings.secondary_s3_endpoint_url))
         return S3RawStore(settings.secondary_s3_bucket, client)
     raise ValueError(f"store must be 'local:<path>' or 's3', got {spec!r}")
