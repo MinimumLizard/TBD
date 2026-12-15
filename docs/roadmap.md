@@ -98,6 +98,7 @@ user discussion, the name, and personal data. The answer decides how much of the
 - **New (2026-11-16):** the sign-up form and the privacy page (decision 0025): the data-protection law for
   collecting e-mail addresses, who is named as responsible for the data, and whether the starting-answers cookie needs
   a notice.
+- **New (2026-12-15):** the terms of use, clause by clause: `docs/terms-of-use-review.md`.
 - **New (2026-11-20):** the starting screen's questions 3 and 4 (amount, time horizon; decision 0026): whether facts
   chosen by a visitor's amount and horizon count as personalised information, and the wording that keeps them facts.
 

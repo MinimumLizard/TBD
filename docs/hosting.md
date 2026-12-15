@@ -106,7 +106,12 @@ each of these:
      - `cbsl-collect` and `dcs-cpi-collect`;
      - `models-all`;
    - starts **Actions → "Migrate history (manual)"** and watches it;
-   - checks that all three reconciliation reports say `"ok": true` and that every model computed.
+   - checks that every report in the run's `migration-reports` artifact (bonds, CSE, corporate actions, dealings,
+     interim reports, legacy archive) says `"ok": true`, and that every model computed.
+
+   Days the old CSE terminal missed are restored from the CSE's one-year chart history, as closing prices and index
+   values. The 2026-12 misses (sessions of 1, 2, 10 and 14 December) are covered this way; `config/datasets.yaml`
+   explains the one market-summary day that cannot be restored (1 December).
 
    If a step fails, Claude reads the log and fixes it. Anything that needs a key goes back to you.
 
@@ -140,8 +145,11 @@ each of these:
 
 ## Part 4: switch on (owner, 1 minute)
 
-11. **GitHub → Settings → Secrets and variables → Actions → Variables → New:** `COLLECTION_ENABLED` = `true`. From
-    the next scheduled time:
+11. **GitHub → Settings → Secrets and variables → Actions → Variables → New:** `COLLECTION_ENABLED` = `true`. Do it
+    on the day "Migrate history" finishes. If a day or more has passed, ask Claude to run "Migrate history" again
+    first (it adds only what is new). Sessions between the history load and the switch-on are in the old terminal,
+    which keeps collecting, but not in the new database until it runs again; the nightly gap check would report
+    them. From the next scheduled time:
     - collection runs three times each weekday;
     - the models run after each collection and every night;
     - the gap check and backups run every night;

@@ -13,13 +13,15 @@ Lankan markets only** (decision 0020): nothing about crypto.
   language. Prefer boring, managed services.
 - **Partner:** Janu.
 
-## Where things stand (2026-11-28)
+## Where things stand (2026-12-15)
 
 - **Built and verified locally and in CI:**
   - the data platform, every model and the website;
   - three tiers (decision 0027);
   - a private preview at https://claude.ai/artifact/FzUqQZxGWu4cAApz2Fn1Co (exported by
     `web/scripts/export-static.mjs`; every tier's version of each page).
+- **Going public on 30 Dec 2026** (owner). Terms of use at `/terms`; the lawyer's points are in
+  `docs/terms-of-use-review.md` (not blockers).
 - **Next: hosting, option B.** The owner creates the accounts and pastes keys. Sessions do the rest: create checks
   over APIs, trigger and watch "Migrate history", verify, check the live site and fix problems. Follow
   `docs/hosting.md` step by step.

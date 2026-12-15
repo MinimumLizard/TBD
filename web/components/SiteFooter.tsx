@@ -43,6 +43,7 @@ export default async function SiteFooter() {
               <li><Link href="/email/cse">{t("nav.weekly")}</Link></li>
               <li><Link href="/feedback">{t("nav.feedback")}</Link></li>
               <li><Link href="/privacy">{t("nav.privacy")}</Link></li>
+              <li><Link href="/terms">{t("nav.terms")}</Link></li>
             </ul>
           </div>
         </div>

@@ -11,7 +11,7 @@ from moto import mock_aws
 
 from data_platform.core import db, sources
 from data_platform.core.http import FetchError, PoliteClient
-from data_platform.core.rawstore import IntegrityError, S3RawStore, key_for, sha256_of, sniff_ext
+from data_platform.core.rawstore import IntegrityError, S3RawStore, key_for, sha256_of, signing_region, sniff_ext
 
 
 # --- raw archive ------------------------------------------------------------------------------------------------
@@ -53,6 +53,16 @@ def test_sniff_ext_trusts_bytes_over_labels(data, ctype, ext):
 
 
 # --- source register --------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("endpoint, region", [
+    ("https://s3.us-west-004.backblazeb2.com", "us-west-004"),       # B2: the region its endpoint names
+    ("https://s3.eu-central-003.backblazeb2.com/", "eu-central-003"),
+    ("https://0123abcd.r2.cloudflarestorage.com", "auto"),           # R2
+    (None, "auto"),
+])
+def test_requests_are_signed_with_the_stores_own_region(endpoint, region):
+    assert signing_region(endpoint) == region
+
 
 def test_real_source_register_is_valid():
     loaded = sources.load()

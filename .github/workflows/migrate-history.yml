@@ -30,7 +30,7 @@ concurrency:
 jobs:
   migrate:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 350           # GitHub-hosted jobs stop at 360; the full run has taken up to about four hours
     env:
       APP_ENV: production
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
