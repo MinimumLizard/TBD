@@ -314,14 +314,18 @@ def reconcile(conn, repo: Path) -> dict:
     hist = repo / "data" / "history"
     report = {}
 
-    def compare(name, old: dict, new: dict, expected_extra=lambda k: False, expected_missing=lambda k: False) -> None:
+    def compare(name, old: dict, new: dict, expected_extra=lambda k: False, expected_missing=lambda k: False,
+                expected_differ=lambda k: False) -> None:
         missing_all = [k for k in old if k not in new]
         missing = [k for k in missing_all if not expected_missing(k)]
         extra = [k for k in new if k not in old]
         unexpected = [k for k in extra if not expected_extra(k)]
-        differ = [k for k in old if k in new and old[k] != new[k]]
+        differ_all = [k for k in old if k in new and old[k] != new[k]]
+        differ = [k for k in differ_all if not expected_differ(k)]
         report[name] = {"old": len(old), "new": len(new), "missing_in_new": len(missing),
                         "missing_not_replayable": sorted(list(map(str, k)) for k in missing_all if expected_missing(k)),
+                        "differ_after_not_replayable": sorted(list(map(str, k)) for k in differ_all
+                                                              if expected_differ(k)),
                         "extra_in_new": len(extra), "extra_expected": len(extra) - len(unexpected),
                         "extra_unexpected": len(unexpected), "values_differ": len(differ),
                         "examples": {"missing": [list(map(str, k)) for k in missing[:3]],
@@ -367,7 +371,17 @@ def reconcile(conn, repo: Path) -> dict:
     def index_expected_extra(k) -> bool:
         return is_gap_fill(k) or (k[-1] == "backfill" and (k[0], k[1], "daily") in old_i
                                   and not_replayable((k[0], k[1], "daily")))
-    compare("indices", old_i, new_i, index_expected_extra, not_replayable)
+    # The session after such a row: same value, but its change was taken against the official close the old table
+    # has and the new database cannot (it has the chart value there). Reported by key.
+    old_days = {}
+    for d, code, _ in old_i:
+        old_days.setdefault(code, set()).add(d)
+
+    def change_after_not_replayable(k) -> bool:
+        before = [d for d in old_days.get(k[1], ()) if d < k[0]]
+        return (bool(before) and old_i[k][0] == new_i[k][0]
+                and not_replayable((max(before), k[1], "daily")) and (max(before), k[1], "daily") in old_i)
+    compare("indices", old_i, new_i, index_expected_extra, not_replayable, change_after_not_replayable)
 
     cols = ["turnover", "volume", "trades", "foreign_buy", "foreign_sell", "listed", "traded", "market_cap", "aspi",
             "spsl20", "astri", "spsl20_tri", "per", "pbv", "dy"]
