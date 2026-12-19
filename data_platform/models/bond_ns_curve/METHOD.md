@@ -54,6 +54,9 @@ running beside it as the reference series that matches the old tool.
 
 ## Limits
 
+- The curve itself uses quotes only. The day's trade statistics (how far trades fell from the curve) are filled in
+  when the trade file arrives, a day or more later; until then they are blank. The earlier value is kept in
+  `models.revisions`.
 - λ was chosen using the whole sample, including days after any given date. A test of how the residuals behaved
   over time therefore uses a little information from the future.
 - Quotes are averages across primary dealers of indicative prices; nobody is obliged to deal on them. Executed

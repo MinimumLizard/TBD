@@ -81,3 +81,18 @@ def test_convexity_matches_repricing():
         assert abs(exact - approx) < 2e-4               # third-order error only
         assert abs(exact - (-d * dy)) > abs(exact - approx)   # and better than duration alone
     assert c > 0
+
+
+def test_the_clean_price_leaves_out_accrued_interest():
+    from data_platform.models.bond_carry.compute import accrued_interest, clean_price, price_and_duration
+
+    # A 10 % bond at a 10 % yield with 2.3 years left: the next coupon is 0.3 years away, so 0.2 of the 0.5-year
+    # period has passed and 0.4 of the half-year coupon (5) has accrued, 2.0. The full price includes it; the clean
+    # price is par.
+    assert accrued_interest(10.0, 2.3) == pytest.approx(2.0)
+    full = price_and_duration(10.0, 10.0, 2.3)[0]
+    assert full > 101.0
+    assert clean_price(10.0, 10.0, 2.3) == pytest.approx(100.0, abs=0.05)
+    assert accrued_interest(10.0, 3.0) == pytest.approx(0.0)          # on a coupon date nothing has accrued
+    assert clean_price(10.0, 10.0, 3.0) == pytest.approx(100.0)
+    assert clean_price(12.0, 10.0, 2.3) < 100.0 < clean_price(8.0, 10.0, 2.3)

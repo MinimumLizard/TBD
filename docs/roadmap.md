@@ -106,6 +106,29 @@ user discussion, the name, and personal data. The answer decides how much of the
 Accounts (Supabase Pro, Cloudflare R2, Backblaze B2, Healthchecks.io), secrets, "Migrate history", then the
 `COLLECTION_ENABLED` variable, then the website on Vercel Pro. About two hours of your time plus the migration run.
 
+### 5a. Pre-launch review, 2026-12-19: found and left for later
+A full review (security, data jobs, models) before the public launch. What was fixed is in `CHANGELOG.md`. These
+were found and left, none blocking the launch:
+- **Model figures that need a new version** (each is the old tool's behaviour, kept for parity):
+  - two dividends with the same ex-date (a final and a special) collapse into one, so total returns, the dividend
+    yield and the lab's dividends are understated for that company (`cse_corporate_actions`, `effective()`);
+  - for up to a year after a split or scrip issue, the dividend yield adds pre-split dividends to a post-split price
+    (overstated by the split ratio; `_lib/cse_figures.py`, `dividends_ttm`);
+  - an announcement posted after day D can re-key D's bond quotes (`_lib/bond_workspace.py`, small in practice);
+  - rolldown for a bond with under a quarter left divides by 0.25 rather than the time actually aged.
+- **Form abuse:** the hourly limits now count an IPv6 /64 as one sender, but someone rotating many addresses can
+  still fill the sign-up list. Before promoting the site: Cloudflare Turnstile (free) on the sign-up and message
+  forms, and Vercel Firewall rate limits on `/api/signup` and `/api/feedback`.
+- **A strict Content-Security-Policy** (per-request nonce instead of allowing inline scripts; Next.js's guide).
+- **CSE end of day:** a session can be stored only between the market summary (about 21:00) and the next open, by
+  the 21:07 and 23:37 runs. If GitHub skips both, that day's turnover is lost (prices come back on Sunday). A
+  07:00 run would help once someone checks, on a weekday morning, that the API still serves the previous session.
+- **Monitoring:** the gap check and the backups send no Healthchecks pings, and GitHub switches off scheduled jobs in
+  a public repository after 60 days without a commit.
+- **Calendars:** check the 2027 CSE holidays (all marked unconfirmed, Vesak and Deepavali especially) against the
+  CSE's own circular before 1 January.
+- **The PDMO** sometimes serves a different file at the same address; a file parsed once is not fetched again.
+
 ### 5b. Corporate actions awaiting your confirmation (new, 2026-10-18)
 Rights issues, and dividends or scrip issues whose figures came from text, are listed on each share's page as
 "awaiting confirmation" and are left out of its total return. To use one, add its id to

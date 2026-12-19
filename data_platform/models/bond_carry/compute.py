@@ -71,6 +71,19 @@ def price_and_duration(yield_pct: float, coupon_pct: float, tau_years: float) ->
     return price, weighted / price / (1.0 + rate)
 
 
+def accrued_interest(coupon_pct: float, tau_years: float) -> float:
+    """Coupon earned since the last coupon date, per 100, on the same schedule as price_and_duration (coupons every
+    half year, dated backwards from maturity; no day count): a straight-line share of the half-year coupon."""
+    period = 1.0 / COUPON_FREQUENCY
+    to_next = tau_years - math.floor(tau_years / period - 1e-9) * period     # time to the next coupon, (0, period]
+    return coupon_pct / COUPON_FREQUENCY * (1.0 - to_next / period)
+
+
+def clean_price(yield_pct: float, coupon_pct: float, tau_years: float) -> float:
+    """The quoted (clean) price per 100: the full price less accrued interest, as dealers' screens show it."""
+    return price_and_duration(yield_pct, coupon_pct, tau_years)[0] - accrued_interest(coupon_pct, tau_years)
+
+
 def convexity(yield_pct: float, coupon_pct: float, tau_years: float) -> float:
     """Modified convexity (years squared) at a flat yield, on the same cash flows as price_and_duration, so that
     price change / price is about -duration x dy + convexity x dy^2 / 2 (dy as a decimal). Version 1.1.0 only."""
@@ -86,7 +99,8 @@ def convexity(yield_pct: float, coupon_pct: float, tau_years: float) -> float:
     return curvature / price / (1.0 + rate) ** 2
 
 
-def profile(conn, obs_date: str, entry_gap_bp: float = 0.0, spread_bp: float = FUNDING_SPREAD_BP) -> dict:
+def profile(conn, obs_date: str, entry_gap_bp: float = 0.0, spread_bp: float = FUNDING_SPREAD_BP,
+            clean_mid_price: bool = False) -> dict:
     fit = conn.execute("SELECT * FROM curve_fits WHERE obs_date = ?", (obs_date,)).fetchone()
     funding = funding_rate(conn, obs_date, spread_bp)
     if not fit or not funding:
@@ -103,6 +117,8 @@ def profile(conn, obs_date: str, entry_gap_bp: float = 0.0, spread_bp: float = F
         tau = row["tau_years"]
         entry = row["observed_yield"] + entry_gap_bp / 100.0
         price, duration = price_and_duration(entry, row["coupon_pct"], tau)
+        if clean_mid_price:   # version 1.1.0: the price a reader compares with the PDMO's screen
+            price = clean_price(row["observed_yield"], row["coupon_pct"], tau)
         aged = max(tau - HORIZON_YEARS, 0.02)
         drop = float(ns.predict([tau], betas, lam)[0]) - float(ns.predict([aged], betas, lam)[0])
         roll_bp = duration * drop * 100.0 / HORIZON_YEARS
@@ -143,7 +159,8 @@ def compute(inputs, as_of):
                                  "bill_as_of": funding["as_of"], "stale_days": funding["stale_days"],
                                  "n_bills": funding["n_bills"], "window_days": funding["window_days"]})
         entry_gap = gaps.get(obs_date, 0.0)
-        for isin, facts in sorted(profile(conn, obs_date, entry_gap, spread_bp).items()):
+        clean = bool(inputs.params.get("clean_mid_price"))
+        for isin, facts in sorted(profile(conn, obs_date, entry_gap, spread_bp, clean).items()):
             if (obs_date, isin) in too_wide:
                 continue
             row = {"obs_date": obs_date, "isin": isin, "entry_gap_bp": entry_gap,

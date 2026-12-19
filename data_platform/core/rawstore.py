@@ -76,6 +76,7 @@ class RawStore(Protocol):
     def put(self, data: bytes, ext: str) -> StoredObject: ...
     def get(self, sha256: str, ext: str) -> bytes: ...
     def exists(self, sha256: str, ext: str) -> bool: ...
+    def raw_keys(self) -> set[str]: ...
     def put_named(self, key: str, data: bytes) -> None: ...
     def get_named(self, key: str) -> bytes: ...
     def has_key(self, key: str) -> bool: ...
@@ -106,6 +107,14 @@ class LocalRawStore:
 
     def exists(self, sha256: str, ext: str) -> bool:
         return self._path(sha256, ext).exists()
+
+    def raw_keys(self) -> set[str]:
+        """Every archived object's key (raw/<aa>/<sha256>.<ext>), half-written .part files left out."""
+        base = self.root / "raw"
+        if not base.exists():
+            return set()
+        return {p.relative_to(self.root).as_posix() for p in base.glob("*/*") if p.is_file()
+                and not p.name.endswith(".part")}
 
     def has_key(self, key: str) -> bool:
         return (self.root / key).exists()
@@ -154,6 +163,13 @@ class S3RawStore:
             if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
                 return False
             raise
+
+    def raw_keys(self) -> set[str]:
+        """Every archived object's key, listed 1,000 at a time (one request per thousand, not one per object)."""
+        keys: set[str] = set()
+        for page in self.client.get_paginator("list_objects_v2").paginate(Bucket=self.bucket, Prefix="raw/"):
+            keys.update(o["Key"] for o in page.get("Contents", []))
+        return keys
 
     def has_key(self, key: str) -> bool:
         from botocore.exceptions import ClientError

@@ -34,12 +34,18 @@ def pdftotext_version() -> str:
     return f"pdftotext -layout ({first[0].strip()})" if first else "pdftotext -layout"
 
 
+class ConversionFailed(RuntimeError):
+    """pdftotext could not read the file (a truncated or damaged download). Not a scanned image: retry it."""
+
+
 def pdf_to_text(content: bytes) -> tuple[str, int]:
-    """(text, pages), exactly as the old collector converted a PDF."""
+    """(text, pages), exactly as the old collector converted a PDF. Raises ConversionFailed if pdftotext fails."""
     with tempfile.TemporaryDirectory() as d:
         pdf = Path(d) / "r.pdf"
         pdf.write_bytes(content)
         txt = subprocess.run(["pdftotext", "-layout", str(pdf), "-"], capture_output=True, text=True, timeout=300)
+        if txt.returncode != 0:
+            raise ConversionFailed(f"pdftotext exit {txt.returncode}: {txt.stderr.strip()[:200]}")
         info = subprocess.run(["pdfinfo", str(pdf)], capture_output=True, text=True, timeout=60).stdout
     pages = next((int(ln.split()[-1]) for ln in info.splitlines() if ln.startswith("Pages:")), 0)
     return txt.stdout, pages
@@ -116,12 +122,17 @@ class CseReportsCollector(CseCollector):
             content = pdf.body if pdf.body[:4] == b"%PDF" else None
         except FetchError:
             pdf, content = None, None
+        text = pages = None
+        if content is not None:
+            try:
+                text, pages = pdf_to_text(content)
+            except ConversionFailed:     # a damaged download, not a scanned image: record it and retry next run
+                content = None
         if content is None:
             store_report(self.ctx.conn, dict(entry, pages=None, words=None, status="download_failed", pdf_sha256=None,
                                              text_sha256=None, extracted_by=None, fetch_id=listing.fetch_id,
                                              fetched_at=dt.datetime.now(dt.timezone.utc)))
             return False
-        text, pages = pdf_to_text(content)
         status, words = text_status(text)
         sha = store_text(self.ctx.conn, self.ctx.store, text.encode())
         store_report(self.ctx.conn, dict(entry, pages=pages, words=words, status=status, pdf_sha256=pdf.sha256,

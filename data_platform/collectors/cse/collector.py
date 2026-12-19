@@ -121,6 +121,12 @@ class CseEndOfDayCollector(CseCollector):
             missing = self.missing_companies(securities, session)
             if not missing:
                 return Result(new_data=False, message=f"no new session (latest stored daily session {last})")
+            moved_on = self.trading_moved_past(status, session)
+            if moved_on:
+                # A company summary is "now", not "as of" a session: fetched after the next session has traded, it
+                # would carry that day's price and market value under this session's date, for good.
+                return Result(new_data=False, message=f"session {session}: {len(missing)} company summaries not "
+                                                      f"retried ({moved_on})")
             added, failed = self.store_companies(missing, session)
             return self.finish(f"session {session}: {len(missing)} company summaries completed", added, failed)
         if last and session < last:
@@ -151,6 +157,18 @@ class CseEndOfDayCollector(CseCollector):
 
         more, failed = self.store_companies(self.missing_companies(securities, session), session)
         return self.finish(f"session {session}: {len(prices)} prices", added + more, failed)
+
+    def trading_moved_past(self, status: str, session) -> str | None:
+        """Why a company summary fetched now would not describe `session`, or None if it still would."""
+        if not parse.is_closed(status):
+            return f"market status is {status!r}"
+        try:
+            parse.trade_summary(self.api("tradeSummary").body, session)
+        except parse.SummaryNotPublished as exc:
+            return f"a newer session has traded: {exc}"
+        except ValueError as exc:      # cannot tell which session the market is on: leave the gap, never mislabel
+            return f"cannot confirm the session: {exc}"
+        return None
 
     def missing_companies(self, securities: list[dict], session) -> list[dict]:
         have = {r["symbol"] for r in self.ctx.conn.execute(
@@ -301,13 +319,28 @@ class CseHistoryCollector(CseCollector):
             raise RuntimeError(f"market status is {status!r}; run the history job after the close")
         secs_f = self.api("allSecurityCode")
         securities = parse.security_list(secs_f.body, self.ctx.today_slt)
-        added = 0
+        added, failed = 0, []
+        # One share's bad chart (a suspended share, an empty reply) must not stop the repair of every other share
+        # and of the indices: each success is committed at once, and the failures make the run fail at the end.
         for sec in self.companies(securities):
-            f = self.api("companyChartDataByStock", stockId=sec["stock_id"], period=5)
-            added += store_prices(conn, parse.stock_chart(f.body, sec["symbol"]), f.fetch_id, f.response.fetched_at)
+            try:
+                f = self.api("companyChartDataByStock", stockId=sec["stock_id"], period=5)
+                added += store_prices(conn, parse.stock_chart(f.body, sec["symbol"]), f.fetch_id,
+                                      f.response.fetched_at)
+                conn.commit()
+            except Exception as exc:  # noqa: BLE001 - recorded and raised at the end of the run
+                conn.rollback()
+                failed.append(f"{sec['symbol']} ({type(exc).__name__}: {exc})"[:200])
         sectors_f = self.api("allSectors")
         for sector_id, code in parse.sector_ids(sectors_f.body):
-            f = self.api("chartData", chartId=sector_id, period=5)
-            added += store_indices(conn, parse.index_chart(f.body, code), f.fetch_id, f.response.fetched_at)
-        return Result(rows_added=added, new_data=bool(added),
-                      message=f"{added} backfill rows for sessions the daily job did not store")
+            try:
+                f = self.api("chartData", chartId=sector_id, period=5)
+                added += store_indices(conn, parse.index_chart(f.body, code), f.fetch_id, f.response.fetched_at)
+                conn.commit()
+            except Exception as exc:  # noqa: BLE001
+                conn.rollback()
+                failed.append(f"index {code} ({type(exc).__name__}: {exc})"[:200])
+        message = f"{added} backfill rows for sessions the daily job did not store"
+        if failed:
+            raise RuntimeError(f"{message}; {len(failed)} charts failed: " + "; ".join(failed[:20]))
+        return Result(rows_added=added, new_data=bool(added), message=message)

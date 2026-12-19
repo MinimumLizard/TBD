@@ -110,6 +110,8 @@ def free_float(code: str, votes: dict, info: dict, ctrl: dict, links: dict, own_
     blocks: dict[str, float] = defaultdict(float)
     out = 100.0 - own_pct
     for h, p in (votes.get(code) or {}).items():
+        if info.get(h, {}).get("type") == "nominee":
+            continue        # as in step 4: a nominee account pools many investors' shares, so it is not a block
         r = own.block_root(h, ctrl, links, frozenset({"LISTED:" + code}))
         if r == "LISTED:" + code:
             out -= p

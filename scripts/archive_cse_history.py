@@ -46,6 +46,14 @@ def call(session: requests.Session, method: str, endpoint: str, **params) -> byt
     raise RuntimeError(f"{endpoint} {params}: {last}")
 
 
+def market_closed(session: requests.Session) -> tuple[bool, str]:
+    """The same test as the weekly history job (parse.is_closed): bars are final only once the market says it is
+    closed. Downloaded during trading, today's bar is a partial one that would be stored as that session's prices."""
+    status = json.loads(call(session, "POST", "marketStatus")).get("status", "")
+    s = str(status).upper()
+    return "CLOSE" in s and not any(w in s for w in ("TRADING", "AUCTION", "OPEN")), str(status)
+
+
 def day(ms: int) -> str:
     return dt.datetime.fromtimestamp(ms / 1000, SLT).date().isoformat()
 
@@ -71,6 +79,11 @@ def main() -> int:
                      "has_2026_10_05": "2026-10-05" in dates,
                      "fetched_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")})
 
+    closed, status = market_closed(s)
+    if not closed:
+        print(f"market status is {status!r}: run this after the close (after about 14:30 Sri Lanka time), "
+              "so that no partial bar for today is saved", file=sys.stderr)
+        return 2
     args.out.mkdir(parents=True, exist_ok=True)
     securities_raw = call(s, "GET", "allSecurityCode")
     (args.out / "allSecurityCode.json").write_bytes(securities_raw)
@@ -95,6 +108,11 @@ def main() -> int:
         save("chartData", f"{sec['sectorId']}_{sec['symbol']}".replace("/", "-"),
              call(s, "POST", "chartData", **params), params, "", "d")
 
+    closed, status = market_closed(s)          # the market may have opened while the download ran
+    if not closed:
+        print(f"market status is {status!r} at the end of the download: run it again after the close",
+              file=sys.stderr)
+        return 2
     with (args.out / "manifest.csv").open("w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0]), lineterminator="\n")
         w.writeheader()

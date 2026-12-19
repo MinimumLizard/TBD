@@ -20,9 +20,10 @@ versions:
       tolerance: 1.0e-9
   - method_version: "1.1.0"
     status: current
-    changes: Same method on the version 2 curve (decision 0014); bonds quoted wider than 50 bp (administered) are left out; adds each bond's convexity (2026-10-18), for the bond page's yield-change table.
+    changes: Same method on the version 2 curve (decision 0014); bonds quoted wider than 50 bp (administered) are left out; adds each bond's convexity (2026-10-18), for the bond page's yield-change table; the price is the clean price at the mid yield (2026-12-19), as dealers' screens show it, not the full price at the entry yield.
     requires_models: { bond_identity: "2.0.0", bond_ns_curve: "2.0.0", bond_execution_gap: "1.1.0" }
     parameters:
       funding_spread_bp: 5.0
       max_quote_spread_bp: 50.0
       with_convexity: true
+      clean_mid_price: true

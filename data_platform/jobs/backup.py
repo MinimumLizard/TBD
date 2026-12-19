@@ -22,9 +22,15 @@ from ..core.rawstore import IntegrityError, sha256_of
 
 
 def replicate(conn, primary, secondary) -> dict:
+    """Copy every catalogued object the second store does not hold yet.
+
+    The second store is listed once (a request per thousand objects) rather than asked about each object: asked
+    one at a time, the nightly walk would outgrow its one-hour limit within months and stop reaching new data.
+    Keys are content fingerprints, so a listed key is that exact content; the monthly verify re-reads a sample."""
     copied = present = 0
+    held = secondary.raw_keys()
     for r in conn.execute("select sha256, ext from ops.raw_objects order by first_stored_at"):
-        if secondary.exists(r["sha256"], r["ext"]):
+        if rawstore.key_for(r["sha256"], r["ext"]) in held:
             present += 1
             continue
         data = primary.get(r["sha256"], r["ext"])           # get() verifies the primary copy's fingerprint
@@ -60,8 +66,13 @@ def export(database_url: str, stores: list, today: dt.date, dump_fn=None) -> dic
 
 
 def _pg_dump(database_url: str) -> bytes:
-    return subprocess.run(["pg_dump", "--format=custom", "--no-owner", "--no-privileges", database_url],
-                          check=True, capture_output=True).stdout
+    done = subprocess.run(["pg_dump", "--format=custom", "--no-owner", "--no-privileges", database_url],
+                          capture_output=True)
+    if done.returncode != 0:
+        # Say why. The message is pg_dump's own; it names objects, never the password (the URL is not echoed).
+        reason = done.stderr.decode(errors="replace").strip()[-2000:]
+        raise RuntimeError(f"pg_dump failed (exit {done.returncode}): {reason}")
+    return done.stdout
 
 
 def verify(conn, stores: list, today: dt.date, sample: int = 200, seed: int | None = None) -> dict:
