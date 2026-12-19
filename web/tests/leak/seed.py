@@ -42,6 +42,7 @@ MID7 = TODAY - dt.timedelta(days=6)   # inside that delay: never visible to a fr
 MARKERS = Path(__file__).with_name("markers.json")
 PERSON = "Mr. Q. Zyxwvut"                  # a made-up individual shareholder: shown on the share page
 RANK4 = "Ms. Rankfour Hiddenholder"        # the fourth-largest holder: Pro sees it, a free taste (top three) never does
+TIED3 = "Mr. Tiedthird Hiddenholder"       # ties at rank 3 but is the table's fourth row: a free taste stops at three rows
 GROUP_HEAD = "Leakcheck Holdings (Pvt) Ltd"   # a made-up company: companies may be named
 DB_NAME = os.environ.get("LEAK_DB_NAME", "tbd_leak")   # another name lets two checkouts test at once
 
@@ -150,7 +151,11 @@ def seed(conn) -> dict:
          "name_as_filed": PERSON, "shares": 424242.17, "pct": 35.0, "fraction": 0.35, "owner_key": "ZYXWVUT",
          "owner_name": PERSON, "owner_type": "individual", "owner_symbol": "", "via": "", "rule": "",
          "table_status": "verified", "source_url": "https://cdn.cse.lk/r.pdf", "as_of": NEW},
-        {"report_id": 7, "share_class": "N", "row_no": 4, "rank": 4, "period_date": OLD, "code": "AAA", "symbol": "AAA.N0000",
+        {"report_id": 7, "share_class": "N", "row_no": 4, "rank": 3, "period_date": OLD, "code": "AAA", "symbol": "AAA.N0000",
+         "name_as_filed": TIED3, "shares": 242424.0, "pct": 3.1, "fraction": 0.031, "owner_key": "TIEDTHIRD",
+         "owner_name": TIED3, "owner_type": "individual", "owner_symbol": "", "via": "", "rule": "",
+         "table_status": "verified", "source_url": "https://cdn.cse.lk/r.pdf", "as_of": NEW},
+        {"report_id": 7, "share_class": "N", "row_no": 5, "rank": 4, "period_date": OLD, "code": "AAA", "symbol": "AAA.N0000",
          "name_as_filed": RANK4, "shares": 313131.0, "pct": 3.1, "fraction": 0.031, "owner_key": "RANKFOUR",
          "owner_name": RANK4, "owner_type": "individual", "owner_symbol": "", "via": "", "rule": "",
          "table_status": "verified", "source_url": "https://cdn.cse.lk/r.pdf", "as_of": NEW}])
@@ -291,8 +296,8 @@ def seed(conn) -> dict:
                                   "page": ["Rs 54.3 mn", "53,219", "Xavier R. Oldmarker"]}},
         },
         # beyond a taste: what only the full tier sees (ownership: the fourth holder, the group head, the controller)
-        "taste": {"cse_ownership": {"api": ["Rankfour", "Leakcheck Holdings", "313131"],
-                                    "page": ["Rankfour", "Leakcheck Holdings", "313,131"]}},
+        "taste": {"cse_ownership": {"api": ["Rankfour", "Tiedthird", "Leakcheck Holdings", "313131"],
+                                    "page": ["Rankfour", "Tiedthird", "Leakcheck Holdings", "313,131"]}},
         # the bond page's own analysis (formatted as that page shows it): Plus's convexity and latest z-score
         "bond_page": {"bond_carry": {"new": ["47.3"], "old": ["36.2"]},
                       "bond_rv_zscores": {"new": ["+7.77"], "mid": ["+2.22"], "old": ["+6.66"]}},

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isBot, parseForm, refererPath, sameOrigin, senderAddress, senderKey, sitePath, thanksPath } from "@/lib/feedback";
+import { isBot, limitGroup, parseForm, refererPath, sameOrigin, senderAddress, senderKey, sitePath, thanksPath } from "@/lib/feedback";
 
 const form = (fields: Record<string, string | undefined>) => new Map(Object.entries(fields));
 
@@ -50,6 +50,19 @@ describe("sender key", () => {
     expect(senderKey("203.0.113.9", {} as unknown as NodeJS.ProcessEnv)).toMatch(/^[0-9a-f]{32}$/);
     expect(senderKey("203.0.113.9", { VERCEL: "1" } as unknown as NodeJS.ProcessEnv)).toBeNull();
     expect(senderKey("203.0.113.9", { APP_ENV: "production" } as unknown as NodeJS.ProcessEnv)).toBeNull();
+  });
+
+  it("counts a whole IPv6 /64 as one sender, and IPv4 addresses one by one", () => {
+    expect(limitGroup("203.0.113.9")).toBe("203.0.113.9");
+    expect(limitGroup("2001:db8:85a3:1:aaaa:bbbb:cccc:dddd")).toBe("2001:db8:85a3:1::/64");
+    expect(limitGroup("2001:DB8:85A3:0001::1")).toBe("2001:db8:85a3:1::/64");
+    expect(limitGroup("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(limitGroup("[2001:db8:1:2::ff]")).toBe("2001:db8:1:2::/64");
+    expect(limitGroup("::ffff:198.51.100.7")).toBe("198.51.100.7");
+    expect(limitGroup("unknown")).toBe("unknown");
+    const env = { FEEDBACK_KEY_SECRET: "s3" } as unknown as NodeJS.ProcessEnv;
+    expect(senderKey("2001:db8:85a3:1::1", env)).toBe(senderKey("2001:db8:85a3:1:ffff:ffff:ffff:ffff", env));
+    expect(senderKey("2001:db8:85a3:1::1", env)).not.toBe(senderKey("2001:db8:85a3:2::1", env));
   });
 
   it("uses the first forwarded address", () => {

@@ -94,10 +94,34 @@ for (const model of MODEL_NAMES) {
   });
 }
 
+// Every page and every route, not only a model's own: a paid figure that turned up on a home page, the search, the
+// plans page or another model's route would otherwise pass. Below a model's tier, its recent markers never appear
+// anywhere; where it has no free preview, its older markers never appear either.
+const EVERY_URL = [...ALL_PAGES, ...DETAIL, ...MODEL_NAMES.map((m) => `/methods/${m}`), "/api/v1/models",
+  ...Object.values(MODEL_ROUTES).flatMap((r) => r.api)];
+
+describe("paid figures appear nowhere below their tier", () => {
+  for (const tier of TIERS) {
+    test(`as ${tier}`, async () => {
+      const bodies = await Promise.all(EVERY_URL.map(async (url) => [url, (await get(url, tier)).body] as const));
+      for (const model of MODEL_NAMES) {
+        const m = markers.models[model];
+        const mode = expectation(model, tier);
+        if (!m || mode === "full") continue;
+        const hidden = [...m.new.api, ...m.new.page, ...(m.mid?.api ?? []), ...(m.mid?.page ?? []),
+          ...(mode === "denied" ? [...m.old.api, ...m.old.page] : [])];
+        for (const [url, body] of bodies) {
+          for (const v of hidden) expect(body, `${url} as ${tier} shows ${model}'s ${v}`).not.toContain(v);
+        }
+      }
+    });
+  }
+});
+
 describe("everyone", () => {
   for (const tier of [null, ...TIERS] as (Tier | null)[]) {
     test(`reference versions and unpublished outputs are never shown (${tier ?? "anonymous"})`, async () => {
-      const urls = [...ALL_PAGES, ...DETAIL, ...Object.values(MODEL_ROUTES).flatMap((r) => r.api)];
+      const urls = EVERY_URL;
       for (const url of urls) {
         const res = await get(url, tier);
         for (const v of markers.never) expect(res.body, `${url} shows ${v}`).not.toContain(v);

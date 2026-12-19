@@ -18,5 +18,12 @@ describe("the optional site password (lib/lock.ts)", () => {
     expect(locked(basic("janu", "s3cret-long"), "s3cret-long")).toBe(false);
     expect(locked(basic("", "s3cret-long"), "s3cret-long")).toBe(false);
     expect(locked(basic("a", "pass:with:colons"), "pass:with:colons")).toBe(false);
+    expect(locked(basic("janu", "s3cret-longer"), "s3cret-long")).toBe(true);
+  });
+  test("a password with letters beyond ASCII works as typed (browsers send UTF-8)", () => {
+    const utf8 = (s: string) => Array.from(new TextEncoder().encode(s), (b) => String.fromCharCode(b)).join("");
+    const header = `Basic ${btoa(utf8("janu:café-ශ්‍රී"))}`;
+    expect(locked(header, "café-ශ්‍රී")).toBe(false);
+    expect(locked(header, "cafe-ශ්‍රී")).toBe(true);
   });
 });

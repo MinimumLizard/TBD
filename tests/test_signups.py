@@ -40,8 +40,20 @@ def test_a_second_sign_up_with_the_same_address_says_ok_and_keeps_one_row(conn):
     assert submit(conn, email="  NIMAL@example.com ", type_=None, answer=None, weekly=False) == "ok"
     rows = signups.rows(conn)
     assert len(rows) == 1
-    # the newer choice about the weekly summary is kept; the starting path is not wiped by a form without one
-    assert (rows[0]["wants_weekly"], rows[0]["starting_type"], rows[0]["starting_answer"]) == (False, "new", "deposits")
+    # nothing about an address already on the list changes: anyone can type anyone's address (migration 0023)
+    assert (rows[0]["wants_weekly"], rows[0]["starting_type"], rows[0]["starting_answer"]) == (True, "new", "deposits")
+
+
+def test_a_sign_up_cannot_change_or_revive_someone_elses_address(conn):
+    assert submit(conn) == "ok"
+    first = signups.rows(conn)[0]
+    assert submit(conn, weekly=False, version="2027-01-01", key="b" * 32) == "ok"
+    row = signups.rows(conn)[0]
+    assert (row["wants_weekly"], row["consent_version"], row["consented_at"]) == (
+        first["wants_weekly"], first["consent_version"], first["consented_at"])     # the consent record is untouched
+    assert signups.unsubscribe(conn, ["nimal@example.com"]) == 1
+    assert submit(conn, weekly=True, key="c" * 32) == "ok"
+    assert signups.rows(conn)[0]["status"] == "unsubscribed"   # not put back in the confirmation queue
 
 
 def test_bad_fields_store_nothing(conn):
@@ -71,8 +83,9 @@ def test_the_owner_can_summarise_unsubscribe_export_and_delete(conn, tmp_path):
     assert signups.unsubscribe(conn, ["Nimal@example.com"]) == 1
     assert {r["email"]: r["status"] for r in signups.rows(conn)} == {"nimal@example.com": "unsubscribed",
                                                                       "kamala@example.com": "pending"}
-    assert submit(conn) == "ok"                      # signing up again after unsubscribing: pending again
-    assert [r["status"] for r in signups.rows(conn)] == ["pending", "pending"]
+    assert submit(conn) == "ok"                      # the form cannot undo an unsubscribe (migration 0023)
+    assert {r["email"]: r["status"] for r in signups.rows(conn)} == {"nimal@example.com": "unsubscribed",
+                                                                      "kamala@example.com": "pending"}
 
     target = tmp_path / "signups.csv"
     assert signups.export(conn, target) == 2

@@ -1,4 +1,4 @@
-// Directors' share dealings (cse_dealings, free) and money flows (cse_flows, Plus with a delayed free preview).
+// Directors' share dealings (cse_dealings, free) and money flows (cse_flows, Pro with a delayed free preview).
 // Names as the companies filed them are shown (the owner's decision, decision 0021): each dealing carries its
 // director, account and the CSE's notice, read through the same model's grant as the dealing itself.
 import "server-only";
