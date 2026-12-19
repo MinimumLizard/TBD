@@ -186,3 +186,34 @@ def test_a_dead_link_or_bad_file_never_blocks_the_rest_and_is_retried_next_run(c
     ok = {r["url"].rsplit("/", 1)[-1] for r in conn.execute(
         "select url from bonds.source_files where parse_status = 'ok'")}
     assert again.new_data and {"vol-0828", "sum-0831"} <= ok
+
+
+@pytest.mark.db
+def test_an_unreachable_index_page_fails_the_run_after_storing_the_rest(conn, store):
+    http = FakePdmo()
+    original = http.request
+
+    def auctions_2025_down(method, url, params=None):
+        if "result-treasury-bonds" in url and url.endswith("/2025"):
+            raise ConnectionError("503 after retries")
+        return original(method, url, params)
+
+    http.request = auctions_2025_down
+    with pytest.raises(RuntimeError, match="index 2025 unreachable"):
+        run(conn, store, http)
+    conn.rollback()
+    assert conn.execute("select count(*) n from bonds.source_files").fetchone()["n"] == 5   # the rest was stored
+
+
+@pytest.mark.db
+def test_a_new_years_missing_page_in_january_is_expected(conn, store):
+    http = FakePdmo()
+    original = http.request
+
+    def no_2027_yet(method, url, params=None):
+        if url.endswith("/2027"):
+            raise ConnectionError("404")
+        return original(method, url, params)
+
+    http.request = no_2027_yet
+    assert run(conn, store, http, now=dt.datetime(2027, 1, 5, 1, 0, tzinfo=dt.timezone.utc)).new_data

@@ -19,6 +19,13 @@ name: "Migrate history (manual)"
 
 on:
   workflow_dispatch:
+    inputs:
+      after_switch_on:
+        description: >-
+          Run even though collection is already switched on. Reconciliation then also sees the live sessions
+          stored since, so expect it to report differences that are not errors.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -43,9 +50,18 @@ jobs:
       WORK: ${{ github.workspace }}/../work
     steps:
       - name: Configured?
+        env:
+          COLLECTION_ENABLED: ${{ vars.COLLECTION_ENABLED }}
+          AFTER_SWITCH_ON: ${{ inputs.after_switch_on }}
         run: |
           if [ -z "$DATABASE_URL" ] || [ -z "$S3_BUCKET" ]; then
             echo "::error::DATABASE_URL / S3_BUCKET secrets are not set (docs/architecture.md §19)"; exit 1
+          fi
+          # The history load is meant to run before collection starts (docs/hosting.md, Part 4). Afterwards its
+          # whole-table reconciliation also counts the live sessions, so it would fail without anything being wrong.
+          if [ "$COLLECTION_ENABLED" = "true" ] && [ "$AFTER_SWITCH_ON" != "true" ]; then
+            echo "::error::COLLECTION_ENABLED is already true. Run with 'after_switch_on' ticked if you really mean to load again."
+            exit 1
           fi
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5

@@ -103,7 +103,9 @@ def ping(settings: Settings, slug: str, signal: str = "") -> None:
         return
     url = f"{settings.healthchecks_base_url.rstrip('/')}/{slug}" + (f"/{signal}" if signal else "")
     try:
-        requests.get(url, timeout=10)
+        r = requests.get(url, timeout=10)
+        if r.status_code >= 400:    # e.g. a check name Healthchecks does not know: the alarm would never fire
+            log.warning("healthchecks ping %s answered HTTP %s", url, r.status_code)
     except requests.RequestException as exc:  # monitoring must never break collection
         log.warning("healthchecks ping %s failed: %s", url, exc)
 
@@ -139,10 +141,18 @@ def run_collector(cls: type[Collector], settings: Settings, *, conn: psycopg.Con
         ping(settings, slug)
         return result
     except BaseException as exc:
-        conn.rollback()                 # facts from this run are discarded; raw fetches were already committed
-        conn.execute("""update ops.collector_runs set finished_at = now(), status = 'failed', fetches = %s,
-                        message = %s where run_id = %s""",
-                     (collector.fetches, f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}"[:4000], run_id))
-        conn.commit()
+        # The alarm goes first: if the database itself is what failed, the bookkeeping below fails too, and the
+        # owner must still hear about it.
         ping(settings, slug, "fail")
+        try:
+            # Discards only the uncommitted rest: raw fetches, and anything a collector committed piece by piece
+            # (each company, each file), are already stored.
+            conn.rollback()
+            conn.execute("""update ops.collector_runs set finished_at = now(), status = 'failed', fetches = %s,
+                            message = %s where run_id = %s""",
+                         (collector.fetches, f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}"[:4000],
+                          run_id))
+            conn.commit()
+        except Exception as book_exc:  # noqa: BLE001 - keep the original error; the run row stays 'running'
+            log.error("could not record the failed run %s: %s", run_id, book_exc)
         raise
