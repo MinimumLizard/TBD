@@ -88,12 +88,12 @@ describe("connection settings", () => {
 
   test("a remote database is only read as web_reader, never as a login that passes row-level security by", () => {
     for (const user of ["postgres.abcdefgh", "postgres", "web_readerx", "admin", ""]) {
-      const at = user ? `${user}:secret@` : "";
+      const at = user ? `${user}@` : "";
       expect(() => poolConfig(env({ DATABASE_URL: `postgresql://${at}aws-0-ap-south-1.pooler.supabase.com:6543/postgres`, DATABASE_CA_CERT: "PEM" })),
         user).toThrow(/web_reader role/);
     }
     for (const user of ["web_reader", "web_reader.abcdefgh"]) {
-      expect(() => poolConfig(env({ DATABASE_URL: `postgresql://${user}:secret@aws-0-ap-south-1.pooler.supabase.com:6543/postgres`, DATABASE_CA_CERT: "PEM" }))).not.toThrow();
+      expect(() => poolConfig(env({ DATABASE_URL: `postgresql://${user}@aws-0-ap-south-1.pooler.supabase.com:6543/postgres`, DATABASE_CA_CERT: "PEM" }))).not.toThrow();
     }
   });
 
