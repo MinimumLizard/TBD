@@ -99,6 +99,9 @@ def _same(a, b) -> bool:
     return a == b
 
 
+FACT_BATCH = 1000   # rows sent to the database per round trip (psycopg pipelines each batch)
+
+
 def insert_facts(conn: psycopg.Connection, table: str, rows: Sequence[dict], key: Sequence[str],
                  compare_ignore: Iterable[str] = ("fetch_id", "fetched_at", "ingested_at", "list_fetch_id",
                                                   "detail_fetch_id"),
@@ -107,6 +110,11 @@ def insert_facts(conn: psycopg.Connection, table: str, rows: Sequence[dict], key
 
     A row whose key already exists is not written. If its values differ from the stored ones, the difference
     is recorded in ops.value_conflicts so a person can decide; history itself is untouched.
+
+    Rows are sent in batches of FACT_BATCH, each batch as one pipeline: the same statements as one row at a
+    time, in the same order, but without waiting for the database between rows. Over a slow link (a GitHub
+    runner to Supabase in Mumbai is about 0.2 s a round trip) that is the difference between hours and minutes
+    for the history load.
     """
     if not rows:
         return 0, 0
@@ -115,27 +123,47 @@ def insert_facts(conn: psycopg.Connection, table: str, rows: Sequence[dict], key
     placeholders = ", ".join(["%s"] * len(cols))
     col_sql = ", ".join(cols)
     key_sql = ", ".join(key)
+    insert_sql = (f"insert into {table} ({col_sql}) values ({placeholders}) "
+                  f"on conflict ({key_sql}) do nothing returning 1")
+    select_sql = f"select * from {table} where " + " and ".join(f"{k} = %s" for k in key)
     added = conflicts = 0
-    for row in rows:
-        cur = conn.execute(
-            f"insert into {table} ({col_sql}) values ({placeholders}) on conflict ({key_sql}) do nothing",
-            [row[c] for c in cols])
-        if cur.rowcount == 1:
-            added += 1
+    for start in range(0, len(rows), FACT_BATCH):
+        batch = rows[start:start + FACT_BATCH]
+        # 1. Insert every row; the first row with a given key wins, exactly as one at a time.
+        existing = []
+        with conn.cursor() as cur:
+            cur.executemany(insert_sql, [[row[c] for c in cols] for row in batch], returning=True)
+            for row in batch:
+                if cur.fetchone() is not None:
+                    added += 1
+                else:
+                    existing.append(row)
+                cur.nextset()
+        if not existing:
             continue
-        where = " and ".join(f"{k} = %s" for k in key)
-        stored = conn.execute(f"select * from {table} where {where}", [row[k] for k in key]).fetchone()
-        # A blank incoming value is "not provided in this response", not a disagreement: e.g. the CSE repeats the
-        # previous session but cannot give that session's change. Only a different, non-blank value is a conflict.
-        diff = {c: (stored.get(c), row[c]) for c in cols
-                if c not in ignore and row[c] is not None and not _same(stored.get(c), row[c])}
-        if diff:
-            conn.execute(
-                "insert into ops.value_conflicts (table_name, key, stored, incoming, fetch_id) values (%s,%s,%s,%s,%s)",
-                (table, Jsonb({k: _jsonable(row[k]) for k in key}),
-                 Jsonb({c: _jsonable(v[0]) for c, v in diff.items()}),
-                 Jsonb({c: _jsonable(v[1]) for c, v in diff.items()}), fetch_id))
-            conflicts += 1
+        # 2. Read back what is stored for the keys that were already there.
+        stored_rows = []
+        with conn.cursor() as cur:
+            cur.executemany(select_sql, [[row[k] for k in key] for row in existing], returning=True)
+            for _ in existing:
+                stored_rows.append(cur.fetchone())
+                cur.nextset()
+        # 3. Record any disagreement. A blank incoming value is "not provided in this response", not a
+        # disagreement: e.g. the CSE repeats the previous session but cannot give that session's change. Only a
+        # different, non-blank value is a conflict.
+        records = []
+        for row, stored in zip(existing, stored_rows):
+            diff = {c: (stored.get(c), row[c]) for c in cols
+                    if c not in ignore and row[c] is not None and not _same(stored.get(c), row[c])}
+            if diff:
+                records.append((table, Jsonb({k: _jsonable(row[k]) for k in key}),
+                                Jsonb({c: _jsonable(v[0]) for c, v in diff.items()}),
+                                Jsonb({c: _jsonable(v[1]) for c, v in diff.items()}), fetch_id))
+        if records:
+            with conn.cursor() as cur:
+                cur.executemany("insert into ops.value_conflicts (table_name, key, stored, incoming, fetch_id) "
+                                "values (%s,%s,%s,%s,%s)", records)
+            conflicts += len(records)
     return added, conflicts
 
 
@@ -155,14 +183,19 @@ def record_fetch(conn: psycopg.Connection, store, *, source_id: str, method: str
 
     ext = ext or sniff_ext(body, content_type)
     obj = store.put(body, ext)
-    conn.execute("""insert into ops.raw_objects (sha256, bytes, content_type, ext, storage_key)
-                    values (%s, %s, %s, %s, %s) on conflict (sha256) do nothing""",
-                 (obj.sha256, obj.bytes, content_type, obj.ext, obj.key))
-    if origin != "live":
-        existing = conn.execute(
-            """select fetch_id from ops.raw_fetches where source_id = %s and url = %s and params = %s
-               and sha256 = %s and origin = %s and note is not distinct from %s limit 1""",
-            (source_id, url, Jsonb(params or {}), obj.sha256, origin, note)).fetchone()
+    # One round trip for the catalogue entry and the replay check (a pipeline), not two.
+    with conn.pipeline():
+        conn.execute("""insert into ops.raw_objects (sha256, bytes, content_type, ext, storage_key)
+                        values (%s, %s, %s, %s, %s) on conflict (sha256) do nothing""",
+                     (obj.sha256, obj.bytes, content_type, obj.ext, obj.key))
+        replay = None
+        if origin != "live":
+            replay = conn.execute(
+                """select fetch_id from ops.raw_fetches where source_id = %s and url = %s and params = %s
+                   and sha256 = %s and origin = %s and note is not distinct from %s limit 1""",
+                (source_id, url, Jsonb(params or {}), obj.sha256, origin, note))
+    if replay is not None:
+        existing = replay.fetchone()
         if existing:
             return existing["fetch_id"], obj.sha256
     fetch_id = conn.execute(
