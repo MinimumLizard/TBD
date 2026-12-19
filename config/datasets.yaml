@@ -42,8 +42,10 @@ cse.market_daily:
       "Migrate history".
     2026-12-14: >-
       The old terminal's run on 2026-12-15 started at 14:17 Sri Lanka time, during trading, when every closing price
-      was still 0, and it stopped. The market summary carries two sessions, so the next successful run (for
-      2026-12-15) recovers this day; if one did, the day is present and this entry has no effect.
+      was still 0, and it stopped. Its run for 2026-12-15 stopped the same way, so no market summary it saved carries
+      the day. Its refill job (MinimumLizard/CSE PR #11) later wrote the day's totals into market.csv from a summary
+      it did not keep, so "Migrate history" cannot rebuild them from a raw response and reports that row as not
+      replayable. Prices and indices for the day are replayed from the refill's saved chart responses.
 
 bonds.quotes:
   table: bonds.quotes_current

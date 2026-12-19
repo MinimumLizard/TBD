@@ -110,8 +110,12 @@ each of these:
      interim reports, legacy archive) says `"ok": true`, and that every model computed.
 
    Days the old CSE terminal missed are restored from the CSE's one-year chart history, as closing prices and index
-   values. The 2026-12 misses (sessions of 1, 2, 10 and 14 December) are covered this way; `config/datasets.yaml`
-   explains the one market-summary day that cannot be restored (1 December).
+   values. Once the old terminal's own refill job has filled a day (from December 2026), the load replays that
+   refill's saved responses instead, with the same rules, and the CSE report matches the old tables exactly. The CSE
+   report lists, under `missing_not_replayable`, the values the old refill took from a market summary it did not keep:
+   for 14 December, the market totals, both TRIs and the official ASPI and S&P SL20 closes (the chart values stand in
+   for those two). `config/datasets.yaml` explains the market-summary days that cannot be restored (1 and 14
+   December).
 
    If a step fails, Claude reads the log and fixes it. Anything that needs a key goes back to you.
 
