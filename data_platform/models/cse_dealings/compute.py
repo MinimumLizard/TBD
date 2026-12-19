@@ -112,25 +112,6 @@ def role_of(text: str | None) -> str:
     if executive or re.search(r"\bdirector\s*-?\s*finance\b|\bfinance director\b", t):
         return "executive"
     return "not_stated"
-    t = re.sub(r"non\s*-\s*", "non-", t)
-    t = re.sub(r"non\s+(independent|executive)", r"non-\1", t)
-    people = len(re.findall(r"\b(?:mr|mrs|ms|miss|dr)\b\.?", t))
-    roles = len(re.findall(r"(?<!non-)\bexecutive\b|\bnon-executive\b|\bchair(?:man|person)?\b|\bmanaging director\b",
-                           t))
-    if (re.search(r"\bdirectors\b", t) or people >= 2 or "respectively" in t or "same directors" in t
-            or (roles >= 2 and re.search(r",\s*(?:executive|non-executive|independent|managing|chair)", t))):
-        return "several"
-    if re.search(r"\bchair(?:man|person)?\b", t):
-        return "chair"
-    if re.search(r"\bmanaging director\b|\bchief executive\b|\bceo\b", t):
-        return "chief_executive"
-    if re.search(r"(?<!non-)\bindependent\b|\bindependant\b", t) and "non-executive" in t:
-        return "independent_non_executive"
-    if "non-executive" in t:
-        return "non_executive"
-    if re.search(r"\bexecutive\b|\bdirector\s*-\s*finance\b|\bfinance director\b", t):
-        return "executive"
-    return "not_stated"
 
 
 # --- the old parse and drop_refiled ------------------------------------------------------------------------------

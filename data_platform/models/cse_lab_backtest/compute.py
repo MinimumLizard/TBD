@@ -1,5 +1,5 @@
-"""cse_lab_backtest: the portfolio lab's walk-forward test (decision 0024). INTERNAL RESEARCH: unpublished
-(config/entitlements.yaml); no page or API route reads it; the owner reads it through the lab report job.
+"""cse_lab_backtest: the portfolio lab's walk-forward test (decision 0024). Published in Pro since decision 0027
+(migration 0022; the /cse/lab page and its API route); the owner's fuller view is the lab report job.
 
 What the lab's own rules (cse_risk_estimates 1.1.0 and cse_portfolio_lab 1.1.0: the same universe filters, estimates,
 caps, K-name selection with its buffer, floor and cap) would have built on each past date, with only what was known on

@@ -85,7 +85,8 @@ after its head; its identifier is the head's code when the head is a listed comp
 
 free float % = 100 − (the company's own shares) − (shares of companies it controls) − Σ (blocks of 10 % or more)
 
-where a block is counted as in step 4. The CSE's public-holding rule also leaves out directors' and their families'
+where a block is counted as in step 4, so a nominee account, which pools many investors' shares, is never a block
+(until 2026-12-19 nominee accounts of 10 % or more were taken off, which understated the free float). The CSE's public-holding rule also leaves out directors' and their families'
 smaller holdings, which a top-20 list does not identify, so this is an upper bound.
 
 **8. Shares by owner type.** The voting table's percentages added up by owner type (the company's own shares
