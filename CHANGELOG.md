@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-19 — The history load reads the old terminal's refills
+
+- **A rehearsal found a crash.** The old CSE terminal now refills the sessions it missed (MinimumLizard/CSE PRs #10,
+  #11 and #14) and keeps the responses under `data/raw/<session>/refill/`. "Migrate history" took every dated folder
+  for a daily session, so it stopped on the first refill folder (`KeyError: '2026-12-14'`). It now replays refill
+  folders with the old refill's rules: prices only for sessions with none, never past the folder's session, the
+  official ASPI and S&P SL20 closes where a market summary gives them, each index's change against the previous
+  session, and market totals and TRIs from the summary a refill kept.
+- **Checked again on the old terminal's `main` after PR #14 merged and its first run (19 Dec):** that run refilled
+  5 October and 15 December into `data/raw/2026-12-18/refill/` (with the market summary it used). Prices 83,506 and
+  announcements 1,217 match exactly; indices and market match except the same five 14 December values, plus 15
+  December's ASPI change, which the old table took against 14 December's official close (both reported by key);
+  0 conflicts; the other three reports ok.
+- **Checked locally** on the old terminal's data with PR #14 merged in (no chart archive, as cse.lk can't be reached
+  from the session): prices 82,665 rows and announcements 1,199 match exactly; indices and market match except five
+  values for 14 December that the old refill took from a market summary it did not keep, which the report lists by
+  key (`missing_not_replayable`); 0 conflicts. Corporate actions, dealings and interim reports reconcile too. On the
+  old terminal's `main` as it is today, all four reports were already ok.
+
 ## 2026-12-15 — Terms of use, the December gaps, hosting checks
 
 - **Terms of use** at `/terms`, linked beside Privacy in the footer. Plain words, information-only, passes the copy
