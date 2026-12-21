@@ -13,10 +13,17 @@ export function locked(authorization: string | null | undefined, password: strin
   } catch {
     return true;
   }
+  if (decoded.indexOf(":") < 0) return true;
   const given = decoded.slice(decoded.indexOf(":") + 1);
-  if (decoded.indexOf(":") < 0 || given.length !== password.length) return true;
-  let diff = 0; // compare every character, so the time taken says nothing about how much was right
-  for (let i = 0; i < given.length; i++) diff |= given.charCodeAt(i) ^ password.charCodeAt(i);
+  // atob gives the UTF-8 bytes as characters, so compare against the password's bytes too (a password with é or
+  // Sinhala letters would otherwise never match).
+  const expected = Array.from(new TextEncoder().encode(password), (b) => String.fromCharCode(b)).join("");
+  // Compare every position of the longer of the two, so the time taken says nothing about how much was right, not
+  // even the password's length.
+  let diff = given.length ^ expected.length;
+  for (let i = 0; i < Math.max(given.length, expected.length); i++) {
+    diff |= (given.charCodeAt(i) || 0) ^ (expected.charCodeAt(i) || 0);
+  }
   return diff !== 0;
 }
 

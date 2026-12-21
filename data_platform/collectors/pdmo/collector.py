@@ -89,6 +89,11 @@ class PdmoCollector(Collector):
                 except Exception as exc:  # noqa: BLE001 - one unreachable page must not stop the others
                     failed += 1
                     log.warning("%s index %s unreachable: %s", label, year, exc)
+                    # Still reported, so the run fails at the end (after storing everything else): a page that stays
+                    # down would otherwise go unnoticed for weeks, as auctions and issues are not in the gap check.
+                    # A new year's page may not exist yet in January.
+                    if not (year == today.year and today.timetuple().tm_yday <= 31):
+                        problems.append(f"{label} index {year} unreachable ({type(exc).__name__}: {exc})"[:300])
                     continue
                 if not found:
                     # A brand-new year's page is empty until its first posting; anything else listing nothing has

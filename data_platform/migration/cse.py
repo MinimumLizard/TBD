@@ -34,6 +34,7 @@ from ..collectors.cse.collector import API, GET_ENDPOINTS, store, store_indices,
 from ..core import db, rawstore, settings as settings_mod
 
 LEGACY = "legacy_cse"
+ARCHIVE_SYNC = 500         # files sent to the database between two waits for its answers (archive_other)
 # The old refill writes these indices' official closes (from the market summary) in place of their chart values.
 OFFICIAL = {"ASI": "aspi", "S&P SL20": "spsl20"}
 
@@ -84,6 +85,18 @@ class Replay:
         self.stats["raw_files_replayed"] += 1
         return fetch_id, body
 
+    def fetch_many(self, files: list[tuple[Path, str, dict | None]], at: dt.datetime) -> list[tuple[int, bytes]]:
+        """fetch() for many files, catalogued in one round trip to the database (db.record_fetches)."""
+        bodies = [path.read_bytes() for path, _, _ in files]
+        ids = db.record_fetches(self.conn, self.store, [dict(
+            source_id="cse_api", method="GET" if endpoint in GET_ENDPOINTS else "POST", url=API + endpoint,
+            params=params, http_status=200, body=body, content_type="application/json", fetched_at=at,
+            origin="migration",
+            note=f"MinimumLizard/CSE@{self.commit}:{path.relative_to(self.repo)} (fetched_at from old runs.csv)")
+            for (path, endpoint, params), body in zip(files, bodies)])
+        self.stats["raw_files_replayed"] += len(files)
+        return [(fid, body) for (fid, _), body in zip(ids, bodies)]
+
     def session(self, d: Path, at: dt.datetime) -> None:
         f_dms, b = self.fetch(d / "dailyMarketSummery.json", "dailyMarketSummery", None, at)
         session, market, tri = parse.session_and_market(b)
@@ -101,17 +114,19 @@ class Replay:
         for name in ("aspiData", "snpData", "marketSummery", "marketStatus"):
             if (d / f"{name}.json").exists():
                 self.fetch(d / f"{name}.json", name, None, at)
-        for p in sorted((d / "companyInfoSummery").glob("*.json")):
-            fid, body = self.fetch(p, "companyInfoSummery", {"symbol": p.stem}, at)
-            self.stats["company_info_daily"] += store(c, "cse.company_info_daily",
-                                                      [parse.company_info(body, p.stem, session)],
-                                                      ["session_date", "symbol"], fid, at)
-        for p in sorted((d / "companyProfile").glob("*.json")):
-            fid, body = self.fetch(p, "companyProfile", {"symbol": p.stem}, at)
-            sha = rawstore.sha256_of(body)
-            self.stats["company_profiles"] += store(c, "cse.company_profiles",
-                                                    [dict(parse.company_profile(body, p.stem), raw_sha256=sha)],
-                                                    ["symbol", "raw_sha256"], fid, at)
+        # ~290 company files a session: catalogued together and stored together (each row keeps its own file's id),
+        # the same rows as one file at a time, in a few round trips to the database instead of two per file
+        infos = sorted((d / "companyInfoSummery").glob("*.json"))
+        got = self.fetch_many([(p, "companyInfoSummery", {"symbol": p.stem}) for p in infos], at)
+        self.stats["company_info_daily"] += db.insert_facts(c, "cse.company_info_daily", [
+            dict(parse.company_info(body, p.stem, session), fetch_id=fid, fetched_at=at)
+            for p, (fid, body) in zip(infos, got)], key=["session_date", "symbol"], fetch_id_from_rows=True)[0]
+        profiles = sorted((d / "companyProfile").glob("*.json"))
+        got = self.fetch_many([(p, "companyProfile", {"symbol": p.stem}) for p in profiles], at)
+        self.stats["company_profiles"] += db.insert_facts(c, "cse.company_profiles", [
+            dict(parse.company_profile(body, p.stem), raw_sha256=rawstore.sha256_of(body), fetch_id=fid,
+                 fetched_at=at)
+            for p, (fid, body) in zip(profiles, got)], key=["symbol", "raw_sha256"], fetch_id_from_rows=True)[0]
         self.announcements(d, securities, at)
         c.commit()
 
@@ -247,31 +262,49 @@ class Replay:
         self.conn.commit()
 
     def archive_other(self) -> None:
-        """Every other raw file in the old repo, archived untouched (inputs to Phase 3 models)."""
+        """Every other raw file in the old repo, archived untouched (inputs to Phase 3 models).
+
+        Thousands of files whose catalogue ids are not needed, so they are sent as a pipeline, synchronised every
+        ARCHIVE_SYNC files, rather than waiting for the database after each one."""
         session_dirs = {p for p in (self.repo / "data" / "raw").iterdir() if p.name[:4].isdigit()}
-        for p in sorted((self.repo / "data" / "raw").rglob("*")):
-            if p.is_file() and not any(sd in p.parents for sd in session_dirs):
+        others = [p for p in sorted((self.repo / "data" / "raw").rglob("*"))
+                  if p.is_file() and not any(sd in p.parents for sd in session_dirs)]
+        # session-folder files that the replay does not parse (e.g. Step 0 screen responses) are archived too, once:
+        # what is already archived is read in one query, and each file archived here is added to it
+        archived = {r["sha256"] for r in self.conn.execute("select sha256 from ops.raw_objects")}
+        with self.conn.pipeline() as pipeline:
+            n = 0
+            for p in others:
                 rel = p.relative_to(self.repo)
-                db.record_fetch(self.conn, self.store, source_id=LEGACY, method="GIT",
-                                url=f"git://github.com/MinimumLizard/CSE@{self.commit}/{rel}", params={},
-                                http_status=200, body=p.read_bytes(), content_type=None,
-                                fetched_at=dt.datetime.now(dt.timezone.utc), origin="migration",
-                                note="old repo raw file, archived as-is")
+                _, sha = db.record_fetch(self.conn, self.store, source_id=LEGACY, method="GIT",
+                                         url=f"git://github.com/MinimumLizard/CSE@{self.commit}/{rel}", params={},
+                                         http_status=200, body=p.read_bytes(), content_type=None,
+                                         fetched_at=dt.datetime.now(dt.timezone.utc), origin="migration",
+                                         note="old repo raw file, archived as-is", want_id=False)
+                archived.add(sha)
                 self.stats["legacy_files_archived"] += 1
-        # session-folder files that the replay does not parse (e.g. Step 0 screen responses) are archived too
-        for sd in sorted(session_dirs):
-            for p in sorted(sd.rglob("*")):
-                if p.is_file():
+                n += 1
+                if n % ARCHIVE_SYNC == 0:
+                    pipeline.sync()
+            for sd in sorted(session_dirs):
+                for p in sorted(sd.rglob("*")):
+                    if not p.is_file():
+                        continue
                     body = p.read_bytes()
-                    if not self.conn.execute("select 1 from ops.raw_objects where sha256 = %s",
-                                             (rawstore.sha256_of(body),)).fetchone():
-                        rel = p.relative_to(self.repo)
-                        db.record_fetch(self.conn, self.store, source_id=LEGACY, method="GIT",
-                                        url=f"git://github.com/MinimumLizard/CSE@{self.commit}/{rel}", params={},
-                                        http_status=200, body=body, content_type=None,
-                                        fetched_at=dt.datetime.now(dt.timezone.utc), origin="migration",
-                                        note="old repo raw file not replayed by the migration, archived as-is")
-                        self.stats["legacy_files_archived"] += 1
+                    if rawstore.sha256_of(body) in archived:
+                        continue
+                    rel = p.relative_to(self.repo)
+                    _, sha = db.record_fetch(self.conn, self.store, source_id=LEGACY, method="GIT",
+                                             url=f"git://github.com/MinimumLizard/CSE@{self.commit}/{rel}", params={},
+                                             http_status=200, body=body, content_type=None,
+                                             fetched_at=dt.datetime.now(dt.timezone.utc), origin="migration",
+                                             note="old repo raw file not replayed by the migration, archived as-is",
+                                             want_id=False)
+                    archived.add(sha)
+                    self.stats["legacy_files_archived"] += 1
+                    n += 1
+                    if n % ARCHIVE_SYNC == 0:
+                        pipeline.sync()
         self.conn.commit()
 
 

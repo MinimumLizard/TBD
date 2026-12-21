@@ -40,6 +40,17 @@ def test_s3_store_against_simulator():
     assert s3.get(obj.sha256, "json") == b'{"a":1}'
     s3.put(b'{"a":1}', "json")                       # second put of same content: no error, no rewrite
     assert len(client.list_objects_v2(Bucket="raw")["Contents"]) == 1
+    s3.put_named("exports/db/2026-12-19.dump", b"dump")
+    assert s3.raw_keys() == {obj.key}                # exports are not archived objects
+
+
+@mock_aws
+def test_s3_store_lists_more_than_one_page():
+    client = boto3.client("s3", region_name="us-east-1")
+    client.create_bucket(Bucket="raw")
+    s3 = S3RawStore("raw", client)
+    keys = {s3.put(f"payload {i}".encode(), "txt").key for i in range(1005)}
+    assert s3.raw_keys() == keys
 
 
 @pytest.mark.parametrize("data,ctype,ext", [
@@ -253,3 +264,54 @@ def test_an_empty_archive_never_verifies(conn, tmp_path):
 
     with pytest.raises(IntegrityError, match="empty"):
         backup.verify(conn, [LocalRawStore(tmp_path / "a")], dt.date(2026, 10, 11))
+
+
+# --- the collector wrapper (run log, rollback, alarms) ------------------------------------------------------------
+
+def _settings():
+    from data_platform.core.settings import Settings
+    return Settings(database_url=None, raw_store="local:/unused", s3_endpoint_url=None, s3_bucket=None,
+                    s3_access_key_id=None, s3_secret_access_key=None, healthchecks_base_url="https://hc.test/key",
+                    environment="local", secondary_store=None, secondary_s3_endpoint_url=None,
+                    secondary_s3_bucket=None, secondary_s3_access_key_id=None, secondary_s3_secret_access_key=None)
+
+
+@pytest.mark.db
+def test_a_failed_run_is_logged_and_raises_the_alarm(conn, store, monkeypatch):
+    from data_platform.core import collector as core_collector
+
+    pings = []
+    monkeypatch.setattr(core_collector, "ping", lambda settings, slug, signal="": pings.append((slug, signal)))
+
+    class Broken(core_collector.Collector):
+        source_id = "pdmo"
+        job = "test"
+
+        def collect(self):
+            raise ValueError("the page changed shape")
+
+    with pytest.raises(ValueError):
+        core_collector.run_collector(Broken, _settings(), conn=conn, store=store, http=object())
+    run = conn.execute("select status, message from ops.collector_runs order by run_id desc limit 1").fetchone()
+    assert run["status"] == "failed" and "the page changed shape" in run["message"]
+    assert pings == [("pdmo-test", "start"), ("pdmo-test", "fail")]
+
+
+@pytest.mark.db
+def test_the_alarm_still_fires_when_the_database_is_what_failed(conn, store, monkeypatch):
+    from data_platform.core import collector as core_collector
+
+    pings = []
+    monkeypatch.setattr(core_collector, "ping", lambda settings, slug, signal="": pings.append((slug, signal)))
+
+    class LosesTheDatabase(core_collector.Collector):
+        source_id = "pdmo"
+        job = "test"
+
+        def collect(self):
+            self.ctx.conn.close()
+            raise psycopg.OperationalError("server closed the connection unexpectedly")
+
+    with pytest.raises(psycopg.OperationalError):
+        core_collector.run_collector(LosesTheDatabase, _settings(), conn=conn, store=store, http=object())
+    assert pings[-1] == ("pdmo-test", "fail")

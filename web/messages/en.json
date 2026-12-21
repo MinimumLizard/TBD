@@ -672,7 +672,7 @@
     "shift": "Yield change",
     "estPrice": "Estimated price",
     "priceChange": "Price change",
-    "price": "Price (per 100)",
+    "price": "Clean price (per 100)",
     "duration": "Duration",
     "convexity": "Convexity",
     "eyebrow": "Bonds & bills · Treasury bond",

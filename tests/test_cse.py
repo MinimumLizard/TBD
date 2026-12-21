@@ -212,3 +212,61 @@ def test_a_market_summary_not_yet_published_is_a_quiet_retry_later(conn, store):
     assert not result.new_data and "not published yet" in result.message
     conn.rollback()
     assert conn.execute("select count(*) n from cse.prices_daily").fetchone()["n"] == 0
+
+
+@pytest.mark.db
+def test_a_company_summary_is_not_retried_once_the_next_session_has_traded(conn, store):
+    http = FakeCse()
+    original = http.request
+    victim = sorted(SYMBOLS)[0]
+
+    def one_broken_company(method, url, params=None):
+        if url.endswith("/companyInfoSummery") and (params or {}).get("symbol") == victim:
+            raise ConnectionError("timed out")
+        return original(method, url, params)
+
+    http.request = one_broken_company
+    with pytest.raises(RuntimeError, match="1 company summaries failed"):
+        make(cse.CseEndOfDayCollector, conn, store, http).collect()
+    conn.rollback()
+
+    # The next afternoon: today's trades are out, the market summary still names yesterday's session.
+    next_day = FakeCse()
+    plain = next_day.request
+
+    def trades_are_a_day_newer(method, url, params=None):
+        res = plain(method, url, params)
+        if url.endswith("/tradeSummary"):
+            data = json.loads(res.body)
+            for r in data["reqTradeSummery"]:
+                r["lastTradedTime"] += 86_400_000
+            return Response(res.method, res.url, res.params, res.status, json.dumps(data).encode(),
+                            res.content_type, res.fetched_at)
+        return res
+
+    next_day.request = trades_are_a_day_newer
+    result = make(cse.CseEndOfDayCollector, conn, store, next_day).collect()
+    assert not result.new_data and "not retried" in result.message and "newer session" in result.message
+    assert "companyInfoSummery" not in next_day.calls       # nothing fetched under the old session's date
+    assert conn.execute("select count(*) n from cse.company_info_daily").fetchone()["n"] == len(SYMBOLS) - 1
+
+
+@pytest.mark.db
+def test_one_broken_chart_never_stops_the_history_repair(conn, store):
+    http = FakeCse()
+    original = http.request
+    victim = sorted(SYMBOLS)[0]
+    victim_id = next(s["id"] for s in json.loads(body("allSecurityCode.json")) if s["symbol"] == victim)
+
+    def one_empty_chart(method, url, params=None):
+        if url.endswith("/companyChartDataByStock") and (params or {}).get("stockId") == victim_id:
+            return Response(method, url, params, 200, b"", None, dt.datetime.now(dt.timezone.utc))
+        return original(method, url, params)
+
+    http.request = one_empty_chart
+    with pytest.raises(RuntimeError, match=f"1 charts failed: {re.escape(victim)}"):
+        make(cse.CseHistoryCollector, conn, store, http).collect()
+    conn.rollback()
+    stored = {r["symbol"] for r in conn.execute("select distinct symbol from cse.prices_daily")}
+    assert stored == set(SYMBOLS) - {victim}
+    assert conn.execute("select count(*) n from cse.indices_daily").fetchone()["n"] > 0   # indices still repaired

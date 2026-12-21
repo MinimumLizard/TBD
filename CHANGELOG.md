@@ -1,5 +1,49 @@
 # Changelog
 
+## 2026-12-19 — Pre-launch review: the history load's speed, data-job failure cases, security, two model figures
+
+A review of the whole codebase before the public launch: website security and tiers, the data jobs, and every
+model. No way for a free visitor to reach Pro or Plus data was found. What was found and left: `docs/roadmap.md` §5a.
+
+- **The history load fits its time limit.** Facts were written one row at a time, and each archived file took two
+  or three round trips to the database. From a GitHub runner to Supabase in Mumbai (about 0.2 s a round trip) the
+  load would have run for many hours and been stopped at 350 minutes. Now each batch of rows is one round trip, each
+  file one, and the old repos' files are sent as a pipeline. Measured over a link slowed to 0.1 s a round trip (a
+  local proxy adding the delay to a local database), the CSE part of the load (8,021 files) took 377 s; the code
+  before the change had stored only 747 of them after 12 minutes. Both stored exactly the same rows, files and
+  catalogue entries, in the same order (reconciliation reports and checksums compared).
+- **Data jobs.**
+  - The nightly copy to B2 lists the second store once (a request per thousand objects) instead of asking about each
+    object, which would have outgrown its one-hour limit within months.
+  - A company summary is no longer retried once the next session has traded; it would have been stored under the
+    previous session's date for good.
+  - One bad share chart no longer stops the weekly history repair of every other share and the indices.
+  - An unreachable PDMO index page now fails the run (after storing the rest) instead of passing silently.
+  - The Healthchecks fail signal is sent even when the database is what failed; a ping the service refuses is logged.
+  - A damaged report PDF is retried instead of being recorded as a scanned image. `pg_dump` failures say why.
+  - "Migrate history" refuses to run once collection is switched on (unless asked), and its chart download refuses
+    to run while the market is open, so no partial bar is saved as a session's prices.
+  - Models also run after a failed collection, so what it stored shows the same evening.
+- **Website security.**
+  - A sign-up with an address already on the list changes nothing (migration 0023). Before, anyone who typed a
+    reader's address could switch off their weekly summary, replace their consent record or revive an unsubscribed
+    address.
+  - The site refuses to read a remote database as any role but `web_reader` (Supabase shows a `postgres` login by
+    default, which passes row-level security by).
+  - Content-Security-Policy, HSTS, Permissions-Policy and Cross-Origin-Opener-Policy on every answer.
+  - The forms' hourly limit counts an IPv6 /64 as one sender. The site password check leaks nothing by timing and
+    takes letters beyond ASCII.
+  - The free ownership taste counts table rows, not ranks: a tie at third no longer shows a fourth holder.
+  - The tier-leak suite checks every paid model's figures on every page and route (plus the method pages and
+    `/api/v1/models`), not only the model's own pages; 60 tests pass.
+- **Model figures** (fixes in the current versions: there has been no production run, decision 0015 rule 11).
+  - `cse_ownership`: free float no longer takes nominee accounts off as blocks, as METHOD §7 always said; a 15 %
+    nominee account understated it by 15 points.
+  - `bond_carry` 1.1.0: the bond page's price is the clean price at the mid yield (what the PDMO quotes), not the
+    full price at the entry yield, which included accrued interest. The label says "Clean price".
+  - The market tape and company figures no longer stop on a blank figure or a first session with no prices.
+  - Method pages say that a day's execution gap and carry move once when its trade file arrives.
+
 ## 2026-12-19 — The history load reads the old terminal's refills
 
 - **A rehearsal found a crash.** The old CSE terminal now refills the sessions it missed (MinimumLizard/CSE PRs #10,

@@ -198,3 +198,13 @@ def test_an_as_of_look_equals_the_full_run_up_to_that_day(conn, store):
     full = run_chain(conn, ["cse_ownership"], pick=lambda mf: mf.current)["models.cse_company_ownership"]
     past = run_chain(conn, ["cse_ownership"], pick=lambda mf: mf.current, as_of=D1)["models.cse_company_ownership"]
     assert past == [r for r in full if r["session_date"] <= D1] and len(past) == 2
+
+
+def test_free_float_counts_a_nominee_account_as_float_as_control_does():
+    from data_platform.models.cse_ownership.compute import free_float
+
+    votes = {"TESTCO": {"NOMINEE": 15.0, "PERSON A": 12.0, "PERSON B": 5.0}}
+    info = {"NOMINEE": {"type": "nominee"}, "PERSON A": {"type": "individual"}, "PERSON B": {"type": "individual"}}
+    # METHOD §7: blocks are counted as in step 4, which leaves nominees out. Only the 12 % holder is a block.
+    assert free_float("TESTCO", votes, info, {}, {}, 0.0) == 88.0
+    assert free_float("TESTCO", votes, info, {}, {}, 2.5) == 85.5        # less the company's own shares

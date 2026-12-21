@@ -61,13 +61,16 @@ def compute(inputs, as_of):
         m = market_by_date.get(session)
         for column in ("turnover", "volume", "trades"):
             row[column] = m[column] if m else None
-            row[f"{column}_avg20"] = (sum(r[column] for r in daily[-1 - AVG_SESSIONS:-1]) / AVG_SESSIONS
-                                      if m and len(daily) >= AVG_SESSIONS + 1 else None)
+            window = [r[column] for r in daily[-1 - AVG_SESSIONS:-1]]
+            # a session the CSE published without this figure leaves the average blank rather than stop the model
+            row[f"{column}_avg20"] = (sum(window) / AVG_SESSIONS
+                                      if m and len(daily) >= AVG_SESSIONS + 1 and None not in window else None)
         row["sessions_needed"] = max(AVG_SESSIONS + 1 - len(daily), 0) if m else None
         for column in ("foreign_buy", "foreign_sell", "per", "pbv", "dy", "market_cap", "listed"):
             row[column] = m[column] if m else None
         row["traded_all"] = m["traded"] if m else None
-        row["foreign_net"] = (m["foreign_buy"] - m["foreign_sell"]) if m else None
+        row["foreign_net"] = (m["foreign_buy"] - m["foreign_sell"]
+                              if m and m["foreign_buy"] is not None and m["foreign_sell"] is not None else None)
         changes = [r["close"] - r["previous_close"] for r in by_session[session] if r["previous_close"] is not None]
         row.update(equities_up=sum(c > 0 for c in changes), equities_down=sum(c < 0 for c in changes),
                    equities_flat=sum(c == 0 for c in changes), equities_traded=len(by_session[session]))

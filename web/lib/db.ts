@@ -25,8 +25,16 @@ let pool: Pool | null = null;
 export function poolConfig(env: NodeJS.ProcessEnv = process.env): PoolConfig {
   const connectionString = env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL is not set (see .env.example)");
-  const host = new URL(connectionString.replace(/^postgres(ql)?:/, "http:")).hostname;
-  const local = host === "localhost" || host === "127.0.0.1" || host === "::1";
+  const url = new URL(connectionString.replace(/^postgres(ql)?:/, "http:"));
+  const host = url.hostname;
+  const local = host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+  // The site must read as web_reader (with Supabase's pooler, "web_reader.<project ref>"). Any other login, such as
+  // the "postgres" user in the string Supabase shows by default, passes row-level security and the revokes on the
+  // unpublished and lab tables by, so a slip when pasting the string would quietly lift hard rule 5's second guard.
+  const user = decodeURIComponent(url.username);
+  if (!local && user !== "web_reader" && !user.startsWith("web_reader.")) {
+    throw new Error(`DATABASE_URL logs in as "${user || "(no user)"}": the website must use the web_reader role (docs/hosting.md)`);
+  }
   const config: PoolConfig = {
     connectionString,
     max: Number(env.DATABASE_POOL_MAX ?? 3),
@@ -73,7 +81,9 @@ const DATE_COLUMN: Record<string, string | null> = {
 // A taste (a grant with topRows): ranked lists are cut to their first N rows, and these tables and columns are
 // withheld entirely (decision 0027: free sees each company's top three shareholders and its owner types; Pro sees the
 // top 20, the controller, the ownership chain and the group).
-const TOP_ROW_COLUMN: Record<string, string> = { "models.cse_holding": "rank" };
+// Counted by the table's row number, not its rank: ranks can tie, and "rank <= 3" would then show a fourth holder. A
+// company with voting and non-voting shares has a table for each; the taste is the top three rows of each.
+const TOP_ROW_COLUMN: Record<string, string> = { "models.cse_holding": "row_no" };
 const TASTE_WITHHELD_TABLES = new Set(["models.cse_ownership_detail"]);
 const TASTE_WITHHELD_COLUMNS: Record<string, string[]> = {
   "models.cse_company_ownership": ["controller_type", "controller_name", "control_pct", "control_level", "group_id",

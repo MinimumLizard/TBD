@@ -78,7 +78,23 @@ export function senderKey(address: string, env: NodeJS.ProcessEnv = process.env)
   const deployed = env.APP_ENV === "production" || !!env.VERCEL || !!env.VERCEL_ENV;
   const secret = env.FEEDBACK_KEY_SECRET || (deployed ? null : "local-development-only");
   if (!secret) return null;
-  return createHmac("sha256", secret).update(address).digest("hex").slice(0, 32);
+  return createHmac("sha256", secret).update(limitGroup(address)).digest("hex").slice(0, 32);
+}
+
+/** What the hourly limit counts as one sender. An IPv4 address as it is. An IPv6 address by its first 64 bits: one
+ * home or phone is usually given a whole /64, billions of addresses, so counting each address separately would let
+ * one person post without limit. */
+export function limitGroup(address: string): string {
+  const a = address.replace(/^\[|\]$/g, "").replace(/%.*$/, "").toLowerCase();
+  if (!a.includes(":")) return a;
+  const mapped = /^(?:0*:)*:?ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(a);
+  if (mapped) return mapped[1];
+  const [head, tail] = a.includes("::") ? a.split("::", 2) : [a, null];
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === null ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return a; // not an address: as given
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":") + "::/64";
 }
 
 /** The visitor's address as the hosting platform reports it (the first X-Forwarded-For entry on Vercel). */

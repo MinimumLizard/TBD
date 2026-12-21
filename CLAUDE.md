@@ -13,7 +13,12 @@ Lankan markets only** (decision 0020): nothing about crypto.
   language. Prefer boring, managed services.
 - **Partner:** Janu.
 
-## Where things stand (2026-12-15)
+## Where things stand (2026-12-19)
+
+- **Pre-launch review (2026-12-19), on branch `claude/project-thread-2j2s0g`, awaiting the owner's review:** the
+  history load writes in batches (the per-row version would not have fitted its time limit against Mumbai), data-job
+  failure cases, sign-ups that never overwrite (migration 0023), a web_reader guard, security headers, a wider leak
+  sweep, the free-float and bond clean-price fixes. What was found and left: `docs/roadmap.md` §5a.
 
 - **Built and verified locally and in CI:**
   - the data platform, every model and the website;
@@ -108,7 +113,7 @@ Raw archive (R2, write-once; copied to B2)
     new APIs.
 - **Scheduled jobs** skip themselves until the repo variable `COLLECTION_ENABLED=true` is set. The schedule runs from
   the repo's only branch, `claude/eloquent-thompson-npmejp`, so every push there goes live.
-- **Migrations:** `db/migrations/NNNN_*.sql` (latest 0022). Never edit an applied one. Every new table needs
+- **Migrations:** `db/migrations/NNNN_*.sql` (latest 0023). Never edit an applied one. Every new table needs
   row-level security.
 - **Model rules:**
   - Version 1 of a ported model reproduces the old tool (parity reports in `docs/migration/`), and improvements are
