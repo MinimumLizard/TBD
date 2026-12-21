@@ -27,6 +27,9 @@ The day's curve and quote residuals (`bond_ns_curve`), coupons (`bond_identity`)
 
 ## Limits
 
+- The entry yield adds the day's execution gap, which is recomputed when that day's trade file arrives (a day or
+  more after the quotes), so carry, duration and rolldown for the latest day can move once. The earlier values are
+  kept in `models.revisions`.
 - The 5 bp spread over the bill is the old tool's personal assumption about one dealer's margin; a reader's own
   funding cost will differ.
 - Tax is not modelled. Coupon income and price accretion may be taxed differently.
@@ -35,6 +38,10 @@ The day's curve and quote residuals (`bond_ns_curve`), coupons (`bond_identity`)
 ## Versions
 
 - **1.1.0 (current):** the same method, reading version 2 of the curve (every two-way quote, decision 0014).
+  The **price shown is the clean price at the mid yield** (2026-12-19): the full price at the quoted yield less
+  accrued interest (the half-year coupon times the share of the half year since the last coupon date), which is the
+  price dealers' screens and the PDMO quote. Duration, carry and rolldown still use the entry yield, as before.
+  Version 1.0.0's price is the old tool's: the full price, accrued interest included, at the entry yield.
   Two kinds of bond that now reach the curve are left out here: step-coupon bonds (a level-coupon formula cannot
   price them) and bonds quoted more than 50 bp wide (the 2023 restructuring block, posted at an administered
   13.00/12.00; its yield is not one anyone deals at). 50 bp is the old tool's own threshold for admitting a quote.

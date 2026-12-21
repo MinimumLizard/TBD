@@ -21,7 +21,12 @@ concurrency:
 
 jobs:
   run:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # Also after a failed collection: collectors commit each piece as it arrives, so a run that failed on one company
+    # or one file has usually stored the rest, and the site should show it now, not a day later. A run that stored
+    # nothing new simply recomputes nothing.
+    if: >-
+      github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' ||
+      github.event.workflow_run.conclusion == 'failure'
     uses: ./.github/workflows/_run.yml
     with:
       command: data_platform.jobs.models

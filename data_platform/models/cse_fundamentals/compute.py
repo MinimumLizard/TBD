@@ -86,6 +86,8 @@ def run(inputs, as_of, sessions_wanted=None) -> dict:
         known = reads.known_on(reps, known_from, d)
         fye = fye_at(profiles, d)
         rows = fig.report_rows(market, known, fig.report_shares(market, known, cache), counts.at(d), fye, extractor)
+        if not last_close:      # no traded price yet (the very first session): nothing to value against
+            continue
         asof = max(v[1] for v in last_close.values())
         known_actions = [a for a in divs_all if a["announced_date"] is None or a["announced_date"] <= d]
         latest = fig.latest_rows(rows, market, last_close, fye, fig.dividends_ttm(known_actions, asof))

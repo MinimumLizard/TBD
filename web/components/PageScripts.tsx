@@ -11,8 +11,17 @@ import { useEffect } from "react";
 
 import { matchesQuery } from "@/lib/filter";
 
+// A hand-typed link such as "#%" is not valid percent-encoding: use it as it is rather than stop every script here.
+function hashId(hash: string): string {
+  try {
+    return decodeURIComponent(hash.slice(1));
+  } catch {
+    return hash.slice(1);
+  }
+}
+
 function openTarget() {
-  const id = decodeURIComponent(window.location.hash.slice(1));
+  const id = hashId(window.location.hash);
   if (!id) return;
   let el: HTMLElement | null = document.getElementById(id);
   while (el) {
@@ -120,7 +129,7 @@ export default function PageScripts() {
       frame = requestAnimationFrame(() => {
         let current: HTMLAnchorElement | null = null;
         for (const a of links) {
-          const el = document.getElementById(decodeURIComponent(a.hash.slice(1)));
+          const el = document.getElementById(hashId(a.hash));
           if (el && el.getBoundingClientRect().top < 140) current = a;
         }
         links.forEach((a) => a.classList.toggle("current", a === current));

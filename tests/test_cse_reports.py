@@ -122,6 +122,14 @@ def test_reports_are_archived_converted_and_never_fetched_twice_and_failures_are
         {901: "ok", 950: "ok"}
 
 
+@needs_pdftotext
+def test_a_damaged_pdf_is_a_failed_conversion_not_a_scanned_image():
+    with pytest.raises(reports.ConversionFailed):
+        reports.pdf_to_text(b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog")      # cut off mid-download
+    text, pages = reports.pdf_to_text(tiny_pdf())
+    assert pages == 1 and reports.text_status(text)[0] == "ok"
+
+
 def test_a_short_text_is_a_scanned_image():
     assert reports.text_status("a " * 200) == ("no_text", 200)
     assert reports.text_status("a " * 201) == ("ok", 201)

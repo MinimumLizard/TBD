@@ -57,14 +57,20 @@ GROUP_BASELINES = {   # hash of the sorted "sha256  <path>" lines exactly as `sh
 }
 
 
+PIPELINE_SYNC = 500
+
+
 def git(repo: Path, *args: str) -> bytes:
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True).stdout
 
 
 def archive_tree(conn, store, repo: Path, name: str, ref: str, files: dict, key: str | None = None) -> int:
-    """Archive every file of `repo` at `ref`; record {(key, path): sha256} in `files` (key defaults to name)."""
+    """Archive every file of `repo` at `ref`; record {(key, path): sha256} in `files` (key defaults to name).
+
+    Thousands of files whose catalogue ids are not needed: they are sent as a pipeline (synchronised every
+    PIPELINE_SYNC files) rather than waiting for the database after each one."""
     commit = git(repo, "rev-parse", "--short", ref).decode().strip()
-    n = 0
+    blobs = []
     for line in git(repo, "ls-tree", "-r", "-z", ref).split(b"\0"):
         if not line:
             continue
@@ -72,16 +78,20 @@ def archive_tree(conn, store, repo: Path, name: str, ref: str, files: dict, key:
         mode, kind, blob = meta.split()
         if kind != b"blob" or mode == b"160000":
             continue
-        path = path.decode()
-        body = git(repo, "cat-file", "blob", blob.decode())
-        db.record_fetch(conn, store, source_id=f"legacy_{name.lower().replace('-', '_')}", method="GIT",
-                        url=f"git://github.com/MinimumLizard/{name}@{commit}/{path}", params={"ref": ref},
-                        http_status=200, body=body, content_type=None, fetched_at=dt.datetime.now(dt.timezone.utc),
-                        origin="migration", note=f"old repo file at {commit}")
-        files[(key or name, path)] = rawstore.sha256_of(body)
-        n += 1
+        blobs.append((path.decode(), blob.decode()))
+    with conn.pipeline() as pipeline:
+        for n, (path, blob) in enumerate(blobs, 1):
+            body = git(repo, "cat-file", "blob", blob)
+            db.record_fetch(conn, store, source_id=f"legacy_{name.lower().replace('-', '_')}", method="GIT",
+                            url=f"git://github.com/MinimumLizard/{name}@{commit}/{path}", params={"ref": ref},
+                            http_status=200, body=body, content_type=None,
+                            fetched_at=dt.datetime.now(dt.timezone.utc), origin="migration",
+                            note=f"old repo file at {commit}", want_id=False)
+            files[(key or name, path)] = rawstore.sha256_of(body)
+            if n % PIPELINE_SYNC == 0:
+                pipeline.sync()     # surfaces any error now, and keeps the queue of unread results short
     conn.commit()
-    return n
+    return len(blobs)
 
 
 def archive_bundle(conn, store, path: Path, name: str) -> str:
@@ -99,16 +109,22 @@ def archive_bundle(conn, store, path: Path, name: str) -> str:
 def check_baselines(conn, store, files: dict) -> dict:
     """Recompute the audit fingerprints from the ARCHIVED bytes."""
     out = {}
+    exts = {r["sha256"]: r["ext"] for r in conn.execute(
+        "select sha256, ext from ops.raw_objects where sha256 = any(%s)", (list(set(files.values())),))}
+
+    def archived(sha: str) -> bytes:     # get() re-hashes the bytes; the catalogue lookup is done once above
+        return store.get(sha, exts[sha])
+
     for key, expected in AUDIT_BASELINES.items():
         sha = files.get(key)
-        got = rawstore.sha256_of(db.raw_bytes(conn, store, sha))[:16] if sha else None
+        got = rawstore.sha256_of(archived(sha))[:16] if sha else None
         out["/".join(key)] = {"expected": expected, "archived": got, "ok": got == expected}
     for (name, prefix, shown), expected in GROUP_BASELINES.items():
         lines = []
         for (n, path), sha in files.items():
             if n != name or not path.startswith(prefix):
                 continue
-            lines.append(f"{rawstore.sha256_of(db.raw_bytes(conn, store, sha))}  {shown}{path[len(prefix):]}")
+            lines.append(f"{rawstore.sha256_of(archived(sha))}  {shown}{path[len(prefix):]}")
         listing = "".join(line + "\n" for line in sorted(lines, key=lambda s: s.split("  ", 1)[1]))
         got = hashlib.sha256(listing.encode()).hexdigest()[:16]
         out[f"{name}/{prefix}*"] = {"expected": expected, "archived": got, "files": len(lines), "ok": got == expected}

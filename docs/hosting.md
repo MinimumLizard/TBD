@@ -105,7 +105,10 @@ each of these:
        `cse-api-reports`;
      - `cbsl-collect` and `dcs-cpi-collect`;
      - `models-all`;
-   - starts **Actions → "Migrate history (manual)"** and watches it;
+   - starts **Actions → "Migrate history (manual)"** after the CSE's close (after about 14:30 Sri Lanka time) or at
+     the weekend, and watches it. Its chart step refuses to run while the market is open, so that no partial bar
+     for the day is saved as that session's prices; the workflow also refuses to run once `COLLECTION_ENABLED` is
+     set, unless its `after_switch_on` box is ticked;
    - checks that every report in the run's `migration-reports` artifact (bonds, CSE, corporate actions, dealings,
      interim reports, legacy archive) says `"ok": true`, and that every model computed.
 
@@ -133,7 +136,7 @@ each of these:
 
    | Name | Value |
    |---|---|
-   | `DATABASE_URL` | the **transaction pooler** string (step 1.5), with the user changed to `web_reader.<project ref>` and the password from step 8 |
+   | `DATABASE_URL` | the **transaction pooler** string (step 1.5), with the user changed to `web_reader.<project ref>` and the password from step 8 (the site refuses to start with any other user, such as the `postgres.<project ref>` Supabase shows) |
    | `DATABASE_CA_CERT` | the whole text of the certificate file from step 1.4 |
    | `APP_ENV` | `production` |
    | `FEEDBACK_KEY_SECRET` | any long random text |
